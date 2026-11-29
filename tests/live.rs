@@ -1023,7 +1023,7 @@ async fn the_subresources_have_the_shape_their_fixtures_claim() {
             // when the work happened, not when it was recorded.
             &serde_json::json!({
                 "duration": "PT1M",
-                "start": jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%z").to_string(),
+                "start": jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%z").to_string(),
                 "comment": "ytcli live test",
             }),
         )

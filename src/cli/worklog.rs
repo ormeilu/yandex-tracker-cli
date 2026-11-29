@@ -129,7 +129,7 @@ fn as_date(value: &str) -> Result<String, String> {
     }
     .map_err(|_| format!("`{value}` is too large a span"))?;
 
-    jiff::Zoned::now()
+    jiff::ZonedDateTime::now()
         .checked_sub(span)
         .map(|then| then.strftime("%Y-%m-%d").to_string())
         .map_err(|_| format!("`{value}` lands outside the range of dates"))
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_span_becomes_a_date_in_the_past() {
-        let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+        let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
         let week = as_date("7d").expect("a week");
 
         assert_eq!(week.len(), today.len());

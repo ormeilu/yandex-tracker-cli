@@ -1,0 +1,21 @@
+# Actions and crates drift a major version behind without anyone noticing,
+# and an old action is where a runner deprecation or a fixed bug waits.
+# Weekly, with minor and patch updates grouped so a week costs one PR per
+# ecosystem; a major version gets a PR of its own, because that is the one
+# whose release notes need reading.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        update-types: [minor, patch]
