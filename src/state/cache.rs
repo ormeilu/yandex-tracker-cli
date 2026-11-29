@@ -22,38 +22,43 @@ const VERSION: u32 = 1;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Cache {
     #[serde(default)]
-    pub version: u32,
+    version: u32,
     /// Queue key -> the profiles known to see it.
     #[serde(default)]
-    pub queues: BTreeMap<String, Vec<String>>,
+    queues: BTreeMap<String, Vec<String>>,
+    /// Where it was read from, and so where it goes back to.
+    #[serde(skip)]
+    path: PathBuf,
 }
 
 /// Where the cache lives: beside the config, not inside it. It is derived data,
 /// and nobody should have to read it or keep it in version control.
-#[must_use]
-pub fn path_for(config_file: &Path) -> PathBuf {
+fn path_for(config_file: &Path) -> PathBuf {
     config_file.with_file_name("queues.json")
 }
 
 impl Cache {
-    /// Read it, or start empty. A cache that cannot be read is not an error:
-    /// the worst outcome is a warning we fail to give.
+    /// The cache beside this config file, or an empty one. A cache that cannot
+    /// be read is not an error: the worst outcome is a warning we fail to give.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
-        match serde_json::from_str::<Self>(&text) {
-            Ok(cache) if cache.version == VERSION => cache,
-            Ok(_) => {
+    pub fn open(config_file: &Path) -> Self {
+        let path = path_for(config_file);
+        let read = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| serde_json::from_str::<Self>(&text));
+        let cache = match read {
+            Some(Ok(cache)) if cache.version == VERSION => cache,
+            Some(Ok(_)) => {
                 tracing::debug!("ignoring a queue cache written by another version");
                 Self::default()
             }
-            Err(error) => {
+            Some(Err(error)) => {
                 tracing::debug!(%error, "ignoring an unreadable queue cache");
                 Self::default()
             }
-        }
+            None => Self::default(),
+        };
+        Self { path, ..cache }
     }
 
     /// Replace what is known about one profile.
@@ -138,16 +143,16 @@ impl Cache {
         owners
     }
 
-    /// Write it out. Failing to save a cache is not worth failing a command for.
-    pub fn save(&mut self, path: &Path) {
+    /// Write it back. Failing to save a cache is not worth failing a command for.
+    pub fn save(&mut self) {
         self.version = VERSION;
         let Ok(text) = serde_json::to_string_pretty(self) else {
             return;
         };
-        if let Some(parent) = path.parent() {
+        if let Some(parent) = self.path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Err(error) = std::fs::write(path, text) {
+        if let Err(error) = std::fs::write(&self.path, text) {
             tracing::debug!(%error, "could not write the queue cache");
         }
     }
@@ -233,23 +238,24 @@ mod tests {
     #[test]
     fn an_unreadable_cache_is_simply_empty() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("queues.json");
-        std::fs::write(&path, "not json").expect("write");
+        let config = dir.path().join("config.toml");
+        std::fs::write(dir.path().join("queues.json"), "not json").expect("write");
 
-        assert!(Cache::load(&path).queues.is_empty());
+        assert!(Cache::open(&config).queues.is_empty());
     }
 
     #[test]
     fn a_saved_cache_round_trips() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("queues.json");
+        let config = dir.path().join("config.toml");
 
-        let mut cache = Cache::default();
+        let mut cache = Cache::open(&config);
         cache.record("work", &["LMS".to_owned()]);
-        cache.save(&path);
+        cache.save();
 
+        assert!(dir.path().join("queues.json").exists(), "beside the config");
         assert_eq!(
-            Cache::load(&path).profiles_for("LMS", &["work".to_owned()]),
+            Cache::open(&config).profiles_for("LMS", &["work".to_owned()]),
             ["work"]
         );
     }

@@ -358,8 +358,7 @@ fn remember_queues(
         return;
     }
 
-    let cache_path = crate::config::cache::path_for(&session.config_file);
-    let mut cache = crate::config::cache::Cache::load(&cache_path);
+    let mut cache = crate::state::cache::Cache::open(&session.config_file);
 
     for name in session
         .config
@@ -375,7 +374,7 @@ fn remember_queues(
         cache.record(name, &keys);
     }
 
-    cache.save(&cache_path);
+    cache.save();
 }
 
 /// Where the configuration itself came from, before anything about profiles.
@@ -771,8 +770,7 @@ async fn login(args: &LoginArgs, session: &Session) -> ExitCode {
         return ExitCode::Success;
     }
 
-    match store::upsert(
-        &session.config_file,
+    match store::ConfigFile::at(&session.config_file).upsert(
         &account,
         None,
         access,
@@ -1150,10 +1148,9 @@ async fn shape_profile(
             // with an existing profile can then be caught on the next command
             // rather than after acting on the wrong issue.
             if !session.global.dry_run {
-                let cache_path = crate::config::cache::path_for(&session.config_file);
-                let mut cache = crate::config::cache::Cache::load(&cache_path);
+                let mut cache = crate::state::cache::Cache::open(&session.config_file);
                 cache.record(&profile_name, &available);
-                cache.save(&cache_path);
+                cache.save();
             }
 
             wizard::queue(&available).map_err(|error| report(&error, error.exit_code()))?
@@ -1343,7 +1340,7 @@ fn use_profile(session: &Session, profile: &str) -> ExitCode {
         return ExitCode::Success;
     }
 
-    match store::set_default(&session.config_file, profile) {
+    match store::ConfigFile::at(&session.config_file).set_default(profile) {
         Ok(_) => {
             let _ = writeln!(
                 err,
@@ -1423,7 +1420,7 @@ fn edit(args: &EditArgs, session: &Session) -> ExitCode {
         return ExitCode::Success;
     }
 
-    match store::edit(&session.config_file, &args.profile, &edits) {
+    match store::ConfigFile::at(&session.config_file).edit(&args.profile, &edits) {
         Ok(_) => {
             let name = args.name.as_deref().unwrap_or(&args.profile);
             if let Some(new_name) = args.name.as_deref().filter(|name| *name != args.profile) {
@@ -1502,7 +1499,7 @@ fn remove(session: &Session, profile: &str) -> ExitCode {
 
     let account = current.account.clone();
 
-    match store::remove(&session.config_file, profile) {
+    match store::ConfigFile::at(&session.config_file).remove(profile) {
         Ok(removed) => {
             let _ = writeln!(err, "removed profile `{profile}` ({about})");
             removal_side_effects(
@@ -1536,10 +1533,9 @@ fn removal_side_effects(
     cleared_default: bool,
     err: &mut impl std::io::Write,
 ) {
-    let cache_path = crate::config::cache::path_for(&session.config_file);
-    let mut cache = crate::config::cache::Cache::load(&cache_path);
+    let mut cache = crate::state::cache::Cache::open(&session.config_file);
     if cache.forget(profile) {
-        cache.save(&cache_path);
+        cache.save();
     }
 
     if cleared_default {
@@ -1599,10 +1595,9 @@ fn removal_side_effects(
 /// Carry a rename through the things outside the profile table that name it,
 /// and say what a local edit cannot reach.
 fn rename_side_effects(session: &Session, from: &str, to: &str, err: &mut impl std::io::Write) {
-    let cache_path = crate::config::cache::path_for(&session.config_file);
-    let mut cache = crate::config::cache::Cache::load(&cache_path);
+    let mut cache = crate::state::cache::Cache::open(&session.config_file);
     if cache.rename(from, to) {
-        cache.save(&cache_path);
+        cache.save();
     }
 
     let _ = writeln!(err, "renamed profile `{from}` → `{to}`");

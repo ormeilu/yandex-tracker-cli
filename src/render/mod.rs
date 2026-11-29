@@ -28,41 +28,10 @@ pub mod untrusted;
 pub mod user;
 pub mod wiki;
 
-use std::str::FromStr;
-
-use serde::{Deserialize, Serialize};
-
-/// Output format.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Format {
-    /// Compact key/value text. The default, and the only format tuned for tokens.
-    #[default]
-    Text,
-    /// Our normalised schema, stable across Tracker API changes.
-    Json,
-    /// The upstream payload, verbatim. Escape hatch, never the default.
-    JsonRaw,
-    /// Token-Oriented Object Notation. Always available; it only pays off on
-    /// uniform lists, which is why it is not the default.
-    Toon,
-}
-
-impl FromStr for Format {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "text" => Ok(Self::Text),
-            "json" => Ok(Self::Json),
-            "json-raw" => Ok(Self::JsonRaw),
-            "toon" => Ok(Self::Toon),
-            other => Err(format!(
-                "unknown format `{other}` (expected text, json, json-raw or toon)"
-            )),
-        }
-    }
-}
+/// What a command is asked to print. A setting before it is a rendering
+/// choice, so it lives with the settings and is re-exported here, where every
+/// renderer reads it.
+pub use crate::config::Format;
 
 /// How the output is meant to be consumed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

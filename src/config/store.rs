@@ -12,6 +12,44 @@ use toml_edit::{DocumentMut, Item, Table, value};
 
 use crate::config::{OrgKind, Profile};
 
+/// The user's config file, for the commands that change it.
+///
+/// Every change is the same transaction around a different edit: read the
+/// file (a missing one is empty), edit the TOML in place, write it back
+/// readable by its owner alone. The transaction lives here once, so each
+/// operation below is only its edit.
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigFile<'a> {
+    path: &'a Path,
+}
+
+impl<'a> ConfigFile<'a> {
+    #[must_use]
+    pub const fn at(path: &'a Path) -> Self {
+        Self { path }
+    }
+
+    fn read(&self) -> Result<DocumentMut, StoreError> {
+        let existing = match std::fs::read_to_string(self.path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(StoreError::Read(error)),
+        };
+        Ok(existing.parse()?)
+    }
+
+    /// Write the edited document, returning what was written so a caller can
+    /// show the change without reading the file back.
+    fn write(&self, document: &DocumentMut) -> Result<String, StoreError> {
+        let rendered = document.to_string();
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent).map_err(StoreError::Write)?;
+        }
+        write_private(self.path, &rendered).map_err(StoreError::Write)?;
+        Ok(rendered)
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("could not read the configuration file")]
@@ -22,110 +60,92 @@ pub enum StoreError {
     Parse(#[from] toml_edit::TomlError),
 }
 
-/// Add or update an account and, optionally, a profile pointing at it.
-///
-/// Returns the file's new contents, so a caller can show what changed without
-/// reading the file back.
-pub fn upsert(
-    path: &Path,
-    account: &str,
-    description: Option<&str>,
-    access: Option<crate::config::Access>,
-    profile: Option<(&str, &Profile)>,
-    make_default: bool,
-) -> Result<String, StoreError> {
-    let existing = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(StoreError::Read(error)),
-    };
+impl ConfigFile<'_> {
+    /// Add or update an account and, optionally, a profile pointing at it.
+    ///
+    /// Returns the file's new contents, so a caller can show what changed without
+    /// reading the file back.
+    pub fn upsert(
+        &self,
+        account: &str,
+        description: Option<&str>,
+        access: Option<crate::config::Access>,
+        profile: Option<(&str, &Profile)>,
+        make_default: bool,
+    ) -> Result<String, StoreError> {
+        let mut document = self.read()?;
 
-    let mut document: DocumentMut = existing.parse()?;
-
-    let accounts = implicit_table(&mut document, "accounts");
-    let entry = accounts
-        .entry(account)
-        .or_insert_with(|| Item::Table(Table::new()));
-    if let Some(table) = entry.as_table_mut() {
-        if let Some(description) = description {
-            table["description"] = value(description);
-        }
-        // A new token replaces the old one's rights, so an unknown access
-        // clears what a previous sign-in recorded rather than keeping it.
-        match access {
-            Some(access) => table["access"] = value(access.name()),
-            None => {
-                table.remove("access");
-            }
-        }
-    }
-
-    if let Some((name, profile)) = profile {
-        let profiles = implicit_table(&mut document, "profiles");
-        let entry = profiles
-            .entry(name)
+        let accounts = implicit_table(&mut document, "accounts");
+        let entry = accounts
+            .entry(account)
             .or_insert_with(|| Item::Table(Table::new()));
         if let Some(table) = entry.as_table_mut() {
-            table["account"] = value(&profile.account);
-            table["org_id"] = value(&profile.org_id);
-            table["org_kind"] = value(kind_name(profile.org_kind));
-            match &profile.default_queue {
-                Some(queue) => table["default_queue"] = value(queue),
-                None => {
-                    table.remove("default_queue");
-                }
-            }
-            // Unlike the keys above, an absent description means "not said"
-            // rather than "cleared": login knows the intended queue every time
-            // it runs and does not ask about the note unless told to, so
-            // rewriting the profile must leave a hand-written one alone.
-            // `edit` is how it goes away.
-            if let Some(description) = &profile.description {
+            if let Some(description) = description {
                 table["description"] = value(description);
             }
+            // A new token replaces the old one's rights, so an unknown access
+            // clears what a previous sign-in recorded rather than keeping it.
+            match access {
+                Some(access) => table["access"] = value(access.name()),
+                None => {
+                    table.remove("access");
+                }
+            }
         }
 
-        // The caller decides whether to become the default; it never happens as
-        // a side effect of writing a profile, because which profile is default
-        // decides which organisation a bare command touches.
-        if make_default {
-            document["default_profile"] = value(name);
+        if let Some((name, profile)) = profile {
+            let profiles = implicit_table(&mut document, "profiles");
+            let entry = profiles
+                .entry(name)
+                .or_insert_with(|| Item::Table(Table::new()));
+            if let Some(table) = entry.as_table_mut() {
+                table["account"] = value(&profile.account);
+                table["org_id"] = value(&profile.org_id);
+                table["org_kind"] = value(kind_name(profile.org_kind));
+                match &profile.default_queue {
+                    Some(queue) => table["default_queue"] = value(queue),
+                    None => {
+                        table.remove("default_queue");
+                    }
+                }
+                // Unlike the keys above, an absent description means "not said"
+                // rather than "cleared": login knows the intended queue every time
+                // it runs and does not ask about the note unless told to, so
+                // rewriting the profile must leave a hand-written one alone.
+                // `edit` is how it goes away.
+                if let Some(description) = &profile.description {
+                    table["description"] = value(description);
+                }
+            }
+
+            // The caller decides whether to become the default; it never happens as
+            // a side effect of writing a profile, because which profile is default
+            // decides which organisation a bare command touches.
+            if make_default {
+                document["default_profile"] = value(name);
+            }
         }
+
+        let rendered = self.write(&document)?;
+
+        Ok(rendered)
     }
-
-    let rendered = document.to_string();
-
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(StoreError::Write)?;
-    }
-    write_private(path, &rendered).map_err(StoreError::Write)?;
-
-    Ok(rendered)
 }
 
-/// Point `default_profile` at an existing profile.
-///
-/// Separate from [`upsert`] because changing which organisation a bare command
-/// touches is its own decision, not a side effect of writing a profile — and
-/// because it must not require a token: switching profiles is a local edit, and
-/// asking the keychain for a credential to make one would be theatre.
-pub fn set_default(path: &Path, name: &str) -> Result<String, StoreError> {
-    let existing = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(StoreError::Read(error)),
-    };
+impl ConfigFile<'_> {
+    /// Point `default_profile` at an existing profile.
+    ///
+    /// Separate from [`ConfigFile::upsert`] because changing which organisation a bare command
+    /// touches is its own decision, not a side effect of writing a profile — and
+    /// because it must not require a token: switching profiles is a local edit, and
+    /// asking the keychain for a credential to make one would be theatre.
+    pub fn set_default(&self, name: &str) -> Result<String, StoreError> {
+        let mut document = self.read()?;
+        document["default_profile"] = value(name);
+        let rendered = self.write(&document)?;
 
-    let mut document: DocumentMut = existing.parse()?;
-    document["default_profile"] = value(name);
-    let rendered = document.to_string();
-
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(StoreError::Write)?;
+        Ok(rendered)
     }
-    write_private(path, &rendered).map_err(StoreError::Write)?;
-
-    Ok(rendered)
 }
 
 /// What an edit changes about a profile.
@@ -169,75 +189,66 @@ pub enum EditError {
     Store(#[from] StoreError),
 }
 
-/// Change an existing profile in place, optionally renaming it.
-///
-/// Its own function rather than a mode of [`upsert`], and for the same reason
-/// [`set_default`] is: editing a profile is a local edit to a file the user
-/// owns, and making them log in again — token, verification and all — to fix a
-/// typo in an organisation id would be theatre.
-///
-/// A rename moves the table rather than copying its fields, so `[profiles.x.display]`
-/// and anything hand-written inside it travel with it, and `default_profile` is
-/// carried across because a default naming a profile that no longer exists
-/// breaks every later command.
-pub fn edit(path: &Path, profile: &str, edits: &Edits<'_>) -> Result<String, EditError> {
-    let existing = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(StoreError::Read(error).into()),
-    };
+impl ConfigFile<'_> {
+    /// Change an existing profile in place, optionally renaming it.
+    ///
+    /// Its own function rather than a mode of [`ConfigFile::upsert`], and for the same reason
+    /// [`ConfigFile::set_default`] is: editing a profile is a local edit to a file the user
+    /// owns, and making them log in again — token, verification and all — to fix a
+    /// typo in an organisation id would be theatre.
+    ///
+    /// A rename moves the table rather than copying its fields, so `[profiles.x.display]`
+    /// and anything hand-written inside it travel with it, and `default_profile` is
+    /// carried across because a default naming a profile that no longer exists
+    /// breaks every later command.
+    pub fn edit(&self, profile: &str, edits: &Edits<'_>) -> Result<String, EditError> {
+        let mut document = self.read()?;
 
-    let mut document: DocumentMut = existing.parse().map_err(StoreError::from)?;
+        let profiles = implicit_table(&mut document, "profiles");
+        if !profiles.contains_key(profile) {
+            return Err(EditError::Unknown(profile.to_owned()));
+        }
+        if let Some(taken) = edits
+            .name
+            .filter(|name| *name != profile && profiles.contains_key(name))
+        {
+            return Err(EditError::NameTaken(taken.to_owned()));
+        }
 
-    let profiles = implicit_table(&mut document, "profiles");
-    if !profiles.contains_key(profile) {
-        return Err(EditError::Unknown(profile.to_owned()));
+        let entry = profiles
+            .entry(profile)
+            .or_insert_with(|| Item::Table(Table::new()));
+        if let Some(table) = entry.as_table_mut() {
+            if let Some(account) = edits.account {
+                table["account"] = value(account);
+            }
+            if let Some(org_id) = edits.org_id {
+                table["org_id"] = value(org_id);
+            }
+            if let Some(org_kind) = edits.org_kind {
+                table["org_kind"] = value(kind_name(org_kind));
+            }
+            if let Some(description) = edits.description {
+                set_or_remove(table, "description", description);
+            }
+            if let Some(queue) = edits.default_queue {
+                set_or_remove(table, "default_queue", queue);
+            }
+        }
+
+        if let Some(new_name) = edits.name.filter(|name| *name != profile) {
+            if let Some(moved) = profiles.remove(profile) {
+                profiles.insert(new_name, moved);
+            }
+            if document.get("default_profile").and_then(Item::as_str) == Some(profile) {
+                document["default_profile"] = value(new_name);
+            }
+        }
+
+        let rendered = self.write(&document)?;
+
+        Ok(rendered)
     }
-    if let Some(taken) = edits
-        .name
-        .filter(|name| *name != profile && profiles.contains_key(name))
-    {
-        return Err(EditError::NameTaken(taken.to_owned()));
-    }
-
-    let entry = profiles
-        .entry(profile)
-        .or_insert_with(|| Item::Table(Table::new()));
-    if let Some(table) = entry.as_table_mut() {
-        if let Some(account) = edits.account {
-            table["account"] = value(account);
-        }
-        if let Some(org_id) = edits.org_id {
-            table["org_id"] = value(org_id);
-        }
-        if let Some(org_kind) = edits.org_kind {
-            table["org_kind"] = value(kind_name(org_kind));
-        }
-        if let Some(description) = edits.description {
-            set_or_remove(table, "description", description);
-        }
-        if let Some(queue) = edits.default_queue {
-            set_or_remove(table, "default_queue", queue);
-        }
-    }
-
-    if let Some(new_name) = edits.name.filter(|name| *name != profile) {
-        if let Some(moved) = profiles.remove(profile) {
-            profiles.insert(new_name, moved);
-        }
-        if document.get("default_profile").and_then(Item::as_str) == Some(profile) {
-            document["default_profile"] = value(new_name);
-        }
-    }
-
-    let rendered = document.to_string();
-
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(StoreError::Write)?;
-    }
-    write_private(path, &rendered).map_err(StoreError::Write)?;
-
-    Ok(rendered)
 }
 
 /// What removing a profile changed beyond the profile itself.
@@ -249,60 +260,52 @@ pub struct Removed {
     pub contents: String,
 }
 
-/// Delete a profile from the config file.
-///
-/// The whole `[profiles.x]` table goes, display settings included: half a
-/// profile is worse than none, because the keys left behind still resolve and
-/// still send requests. `default_profile` naming it is dropped rather than
-/// pointed somewhere else — guessing which organisation should inherit the
-/// bare command is exactly the guess this tool does not make.
-///
-/// The account and its keychain token are untouched: an account can back
-/// several profiles, and forgetting a credential is `auth logout`.
-pub fn remove(path: &Path, profile: &str) -> Result<Removed, EditError> {
-    let existing = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(StoreError::Read(error).into()),
-    };
+impl ConfigFile<'_> {
+    /// Delete a profile from the config file.
+    ///
+    /// The whole `[profiles.x]` table goes, display settings included: half a
+    /// profile is worse than none, because the keys left behind still resolve and
+    /// still send requests. `default_profile` naming it is dropped rather than
+    /// pointed somewhere else — guessing which organisation should inherit the
+    /// bare command is exactly the guess this tool does not make.
+    ///
+    /// The account and its keychain token are untouched: an account can back
+    /// several profiles, and forgetting a credential is `auth logout`.
+    pub fn remove(&self, profile: &str) -> Result<Removed, EditError> {
+        let mut document = self.read()?;
 
-    let mut document: DocumentMut = existing.parse().map_err(StoreError::from)?;
-
-    let profiles = implicit_table(&mut document, "profiles");
-    if profiles.remove(profile).is_none() {
-        return Err(EditError::Unknown(profile.to_owned()));
-    }
-
-    let cleared_default = document.get("default_profile").and_then(Item::as_str) == Some(profile);
-    if cleared_default {
-        // A comment written above `default_profile` is usually about the file
-        // rather than about that one key, so it outlives the key: dropping it
-        // with the line would quietly edit prose the user wrote by hand.
-        let carried = document
-            .as_table()
-            .key("default_profile")
-            .and_then(|key| key.leaf_decor().prefix().cloned());
-        document.remove("default_profile");
-        if let Some(text) = carried
-            .as_ref()
-            .and_then(toml_edit::RawString::as_str)
-            .filter(|prefix| has_comment(prefix))
-        {
-            carry_prefix(document.as_table_mut(), text);
+        let profiles = implicit_table(&mut document, "profiles");
+        if profiles.remove(profile).is_none() {
+            return Err(EditError::Unknown(profile.to_owned()));
         }
+
+        let cleared_default =
+            document.get("default_profile").and_then(Item::as_str) == Some(profile);
+        if cleared_default {
+            // A comment written above `default_profile` is usually about the file
+            // rather than about that one key, so it outlives the key: dropping it
+            // with the line would quietly edit prose the user wrote by hand.
+            let carried = document
+                .as_table()
+                .key("default_profile")
+                .and_then(|key| key.leaf_decor().prefix().cloned());
+            document.remove("default_profile");
+            if let Some(text) = carried
+                .as_ref()
+                .and_then(toml_edit::RawString::as_str)
+                .filter(|prefix| has_comment(prefix))
+            {
+                carry_prefix(document.as_table_mut(), text);
+            }
+        }
+
+        let rendered = self.write(&document)?;
+
+        Ok(Removed {
+            cleared_default,
+            contents: rendered,
+        })
     }
-
-    let rendered = document.to_string();
-
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(StoreError::Write)?;
-    }
-    write_private(path, &rendered).map_err(StoreError::Write)?;
-
-    Ok(Removed {
-        cleared_default,
-        contents: rendered,
-    })
 }
 
 /// Whether a chunk of decor holds anything a person wrote.
@@ -433,7 +436,9 @@ mod tests {
         )
         .expect("write");
 
-        let written = set_default(&path, "home").expect("set default");
+        let written = ConfigFile::at(&path)
+            .set_default("home")
+            .expect("set default");
 
         assert!(written.contains("# my notes"));
         assert!(written.contains(r#"default_profile = "home""#));
@@ -445,15 +450,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("nested").join("config.toml");
 
-        let written = upsert(
-            &path,
-            "work",
-            Some("main"),
-            None,
-            Some(("work", &profile())),
-            true,
-        )
-        .expect("written");
+        let written = ConfigFile::at(&path)
+            .upsert("work", Some("main"), None, Some(("work", &profile())), true)
+            .expect("written");
 
         assert!(written.contains("[accounts.work]"));
         assert!(written.contains("[profiles.work]"));
@@ -484,15 +483,15 @@ org_kind = "yandex360"
         )
         .expect("write");
 
-        let written = upsert(
-            &path,
-            "work",
-            Some("admin"),
-            None,
-            Some(("work", &profile())),
-            false,
-        )
-        .expect("written");
+        let written = ConfigFile::at(&path)
+            .upsert(
+                "work",
+                Some("admin"),
+                None,
+                Some(("work", &profile())),
+                false,
+            )
+            .expect("written");
 
         assert!(written.contains("# my notes about which org is which"));
         assert!(written.contains("[accounts.personal]"));
@@ -506,14 +505,17 @@ org_kind = "yandex360"
     fn updating_an_existing_profile_replaces_its_fields() {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("config.toml");
-        upsert(&path, "work", None, None, Some(("work", &profile())), true).expect("first");
+        ConfigFile::at(&path)
+            .upsert("work", None, None, Some(("work", &profile())), true)
+            .expect("first");
 
         let mut moved = profile();
         moved.org_id = "999".to_owned();
         moved.org_kind = OrgKind::Yandex360;
         moved.default_queue = None;
-        let written =
-            upsert(&path, "work", None, None, Some(("work", &moved)), false).expect("second");
+        let written = ConfigFile::at(&path)
+            .upsert("work", None, None, Some(("work", &moved)), false)
+            .expect("second");
 
         assert!(written.contains(r#"org_id = "999""#));
         assert!(written.contains(r#"org_kind = "yandex360""#));
@@ -529,10 +531,13 @@ org_kind = "yandex360"
         let path = dir.path().join("config.toml");
         let mut described = profile();
         described.description = Some("production — customer data".to_owned());
-        upsert(&path, "work", None, None, Some(("work", &described)), true).expect("first");
+        ConfigFile::at(&path)
+            .upsert("work", None, None, Some(("work", &described)), true)
+            .expect("first");
 
-        let written =
-            upsert(&path, "work", None, None, Some(("work", &profile())), false).expect("second");
+        let written = ConfigFile::at(&path)
+            .upsert("work", None, None, Some(("work", &profile())), false)
+            .expect("second");
 
         assert!(written.contains(r#"description = "production — customer data""#));
     }
@@ -547,28 +552,28 @@ org_kind = "yandex360"
         )
         .expect("write");
 
-        let written = edit(
-            &path,
-            "work",
-            &Edits {
-                description: Some(Some("sandbox")),
-                ..Edits::default()
-            },
-        )
-        .expect("set");
+        let written = ConfigFile::at(&path)
+            .edit(
+                "work",
+                &Edits {
+                    description: Some(Some("sandbox")),
+                    ..Edits::default()
+                },
+            )
+            .expect("set");
         assert!(written.contains(r#"description = "sandbox""#));
         assert!(written.contains("# my notes"));
         assert!(written.contains(r#"org_id = "12345""#));
 
-        let cleared = edit(
-            &path,
-            "work",
-            &Edits {
-                description: Some(None),
-                ..Edits::default()
-            },
-        )
-        .expect("clear");
+        let cleared = ConfigFile::at(&path)
+            .edit(
+                "work",
+                &Edits {
+                    description: Some(None),
+                    ..Edits::default()
+                },
+            )
+            .expect("clear");
         assert!(!cleared.contains("description"));
         assert!(cleared.contains(r#"org_id = "12345""#));
     }
@@ -594,16 +599,16 @@ limit = 5
         )
         .expect("write");
 
-        let written = edit(
-            &path,
-            "work",
-            &Edits {
-                name: Some("prod"),
-                description: Some(Some("production")),
-                ..Edits::default()
-            },
-        )
-        .expect("renamed");
+        let written = ConfigFile::at(&path)
+            .edit(
+                "work",
+                &Edits {
+                    name: Some("prod"),
+                    description: Some(Some("production")),
+                    ..Edits::default()
+                },
+            )
+            .expect("renamed");
 
         assert!(written.contains("[profiles.prod]"));
         assert!(written.contains("[profiles.prod.display]"));
@@ -625,15 +630,15 @@ limit = 5
         )
         .expect("write");
 
-        let error = edit(
-            &path,
-            "work",
-            &Edits {
-                name: Some("home"),
-                ..Edits::default()
-            },
-        )
-        .expect_err("refused");
+        let error = ConfigFile::at(&path)
+            .edit(
+                "work",
+                &Edits {
+                    name: Some("home"),
+                    ..Edits::default()
+                },
+            )
+            .expect_err("refused");
 
         assert!(matches!(error, EditError::NameTaken(name) if name == "home"));
         let still = std::fs::read_to_string(&path).expect("readable");
@@ -646,15 +651,15 @@ limit = 5
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "[profiles.work]\naccount = \"me\"\n").expect("write");
 
-        let error = edit(
-            &path,
-            "nope",
-            &Edits {
-                org_id: Some("1"),
-                ..Edits::default()
-            },
-        )
-        .expect_err("refused");
+        let error = ConfigFile::at(&path)
+            .edit(
+                "nope",
+                &Edits {
+                    org_id: Some("1"),
+                    ..Edits::default()
+                },
+            )
+            .expect_err("refused");
 
         assert!(matches!(error, EditError::Unknown(name) if name == "nope"));
     }
@@ -671,7 +676,7 @@ limit = 5
         )
         .expect("write");
 
-        let removed = remove(&path, "work").expect("removed");
+        let removed = ConfigFile::at(&path).remove("work").expect("removed");
 
         assert!(!removed.cleared_default);
         assert!(!removed.contents.contains("[profiles.work"));
@@ -693,7 +698,7 @@ limit = 5
         )
         .expect("write");
 
-        let removed = remove(&path, "work").expect("removed");
+        let removed = ConfigFile::at(&path).remove("work").expect("removed");
 
         assert!(removed.cleared_default);
         assert!(!removed.contents.contains("default_profile"));
@@ -710,7 +715,7 @@ limit = 5
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "[profiles.work]\naccount = \"me\"\n").expect("write");
 
-        let error = remove(&path, "nope").expect_err("refused");
+        let error = ConfigFile::at(&path).remove("nope").expect_err("refused");
 
         assert!(matches!(error, EditError::Unknown(name) if name == "nope"));
         assert!(
@@ -726,7 +731,11 @@ limit = 5
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "this is not [[[ toml").expect("write");
 
-        assert!(upsert(&path, "work", None, None, None, false).is_err());
+        assert!(
+            ConfigFile::at(&path)
+                .upsert("work", None, None, None, false)
+                .is_err()
+        );
         assert_eq!(
             std::fs::read_to_string(&path).expect("still there"),
             "this is not [[[ toml"
@@ -740,19 +749,20 @@ limit = 5
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("config.toml");
 
-        let written = upsert(
-            &path,
-            "work",
-            None,
-            Some(crate::config::Access::Read),
-            Some(("work", &profile())),
-            true,
-        )
-        .expect("first");
+        let written = ConfigFile::at(&path)
+            .upsert(
+                "work",
+                None,
+                Some(crate::config::Access::Read),
+                Some(("work", &profile())),
+                true,
+            )
+            .expect("first");
         assert!(written.contains(r#"access = "read""#), "{written}");
 
-        let written =
-            upsert(&path, "work", None, None, Some(("work", &profile())), false).expect("second");
+        let written = ConfigFile::at(&path)
+            .upsert("work", None, None, Some(("work", &profile())), false)
+            .expect("second");
         assert!(!written.contains("access"), "{written}");
     }
 }

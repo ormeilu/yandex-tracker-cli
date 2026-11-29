@@ -323,7 +323,7 @@ impl Session {
             return Ok(None);
         }
 
-        let Some(queue) = crate::config::cache::queue_of(key) else {
+        let Some(queue) = crate::state::cache::queue_of(key) else {
             return Ok(None);
         };
         if self.config.profiles.len() < 2 {
@@ -381,8 +381,7 @@ impl Session {
 
     fn owners_of(&self, queue: &str) -> Vec<String> {
         let configured: Vec<String> = self.config.profiles.keys().cloned().collect();
-        crate::config::cache::Cache::load(&crate::config::cache::path_for(&self.config_file))
-            .profiles_for(queue, &configured)
+        crate::state::cache::Cache::open(&self.config_file).profiles_for(queue, &configured)
     }
 
     /// Ask every profile which queues it can see, and remember the answers.
@@ -397,8 +396,7 @@ impl Session {
             "→ asking each profile which queues it can see (once; remembered afterwards)"
         );
 
-        let path = crate::config::cache::path_for(&self.config_file);
-        let mut cache = crate::config::cache::Cache::load(&path);
+        let mut cache = crate::state::cache::Cache::open(&self.config_file);
 
         let names: Vec<String> = self.config.profiles.keys().cloned().collect();
         for name in names {
@@ -432,7 +430,7 @@ impl Session {
             cache.record(&name, &keys);
         }
 
-        cache.save(&path);
+        cache.save();
     }
 
     /// Say which profile and organisation this answer came from.

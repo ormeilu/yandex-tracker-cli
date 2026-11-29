@@ -751,7 +751,7 @@ async fn check_write(command: &CheckCommand, session: &Session) -> ExitCode {
             let mut body = serde_json::Map::new();
             body.insert("text".to_owned(), serde_json::json!(line));
             if let Some(assignee) = assignee {
-                let queues = crate::config::cache::queue_of(&key)
+                let queues = crate::state::cache::queue_of(&key)
                     .map(ToOwned::to_owned)
                     .into_iter()
                     .collect();
@@ -1658,8 +1658,7 @@ fn finish(rendered: Result<String, crate::render::RenderError>) -> ExitCode {
 /// A read, and a read of a local file: no request is made, which is why it is
 /// spelled `timers` and not `timer status`.
 fn timers(session: &Session) -> ExitCode {
-    let store =
-        crate::config::timers::Timers::load(&crate::config::timers::path_for(&session.config_file));
+    let store = crate::state::timers::Timers::open(&session.config_file);
     let running = store.all();
     let now = jiff::Timestamp::now();
 
@@ -1692,19 +1691,17 @@ async fn timer_store(
         crate::api::Client,
         String,
         String,
-        crate::config::timers::Timers,
-        std::path::PathBuf,
+        crate::state::timers::Timers,
     ),
     ExitCode,
 > {
     let (client, key, profile) = session.routed(target).await?;
-    let path = crate::config::timers::path_for(&session.config_file);
-    let store = crate::config::timers::Timers::load(&path);
-    Ok((client, key, profile, store, path))
+    let store = crate::state::timers::Timers::open(&session.config_file);
+    Ok((client, key, profile, store))
 }
 
 async fn timer_start(target: &str, session: &Session) -> ExitCode {
-    let (client, key, profile, mut store, path) = match timer_store(target, session).await {
+    let (client, key, profile, mut store) = match timer_store(target, session).await {
         Ok(parts) => parts,
         Err(code) => return code,
     };
@@ -1719,7 +1716,7 @@ async fn timer_start(target: &str, session: &Session) -> ExitCode {
             ExitCode::ConfirmationRequired,
         );
     }
-    if let Err(error) = store.save(&path) {
+    if let Err(error) = store.save() {
         return report(
             &format!("could not record the timer: {error}"),
             ExitCode::Failure,
@@ -1731,7 +1728,7 @@ async fn timer_start(target: &str, session: &Session) -> ExitCode {
 }
 
 async fn timer_stop(target: &str, comment: Option<&str>, session: &Session) -> ExitCode {
-    let (client, key, _, mut store, path) = match timer_store(target, session).await {
+    let (client, key, _, mut store) = match timer_store(target, session).await {
         Ok(parts) => parts,
         Err(code) => return code,
     };
@@ -1765,7 +1762,7 @@ async fn timer_stop(target: &str, comment: Option<&str>, session: &Session) -> E
     match client.add_worklog(&key, &body).await {
         Ok(entry) => {
             store.take(client.org(), &key);
-            if let Err(error) = store.save(&path) {
+            if let Err(error) = store.save() {
                 let mut err = anstream::stderr();
                 let _ = writeln!(
                     err,
@@ -1790,7 +1787,7 @@ async fn timer_stop(target: &str, comment: Option<&str>, session: &Session) -> E
 }
 
 async fn timer_cancel(target: &str, session: &Session) -> ExitCode {
-    let (client, key, _, mut store, path) = match timer_store(target, session).await {
+    let (client, key, _, mut store) = match timer_store(target, session).await {
         Ok(parts) => parts,
         Err(code) => return code,
     };
@@ -1798,7 +1795,7 @@ async fn timer_cancel(target: &str, session: &Session) -> ExitCode {
     let Some(entry) = store.take(client.org(), &key) else {
         return report(&no_timer(&store, client.org(), &key), ExitCode::NotFound);
     };
-    if let Err(error) = store.save(&path) {
+    if let Err(error) = store.save() {
         return report(
             &format!("could not update the timers: {error}"),
             ExitCode::Failure,
@@ -1823,7 +1820,7 @@ async fn timer_cancel(target: &str, session: &Session) -> ExitCode {
 /// "No timer running" is true and useless when it is running in the other
 /// organisation, which is exactly the case somebody hits after switching
 /// profiles.
-fn no_timer(store: &crate::config::timers::Timers, org: &str, key: &str) -> String {
+fn no_timer(store: &crate::state::timers::Timers, org: &str, key: &str) -> String {
     match store.elsewhere(org, key) {
         Some(entry) => format!(
             "no timer for {key} here; one is running through profile {} — stop it there",
@@ -2059,7 +2056,7 @@ async fn insert_assignments(
 fn queues_of(resolved: &[(crate::api::Client, String)]) -> Vec<String> {
     let mut queues: Vec<String> = Vec::new();
     for (_, key) in resolved {
-        if let Some(queue) = crate::config::cache::queue_of(key)
+        if let Some(queue) = crate::state::cache::queue_of(key)
             && !queues.iter().any(|known| known == queue)
         {
             queues.push(queue.to_owned());
@@ -2170,7 +2167,7 @@ async fn update(
                         &session.render,
                     ));
                 }
-                return write_failed(&error, crate::config::cache::queue_of(key));
+                return write_failed(&error, crate::state::cache::queue_of(key));
             }
         }
     }

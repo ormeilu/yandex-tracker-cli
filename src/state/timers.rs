@@ -24,10 +24,13 @@ const VERSION: u32 = 1;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Timers {
     #[serde(default)]
-    pub version: u32,
+    version: u32,
     /// `org/KEY` -> when it started.
     #[serde(default)]
-    pub running: BTreeMap<String, Entry>,
+    running: BTreeMap<String, Entry>,
+    /// Where they were read from, and so where they go back to.
+    #[serde(skip)]
+    path: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,8 +45,7 @@ pub struct Entry {
 }
 
 /// Where the timers live: beside the config, like the queue cache.
-#[must_use]
-pub fn path_for(config_file: &Path) -> PathBuf {
+fn path_for(config_file: &Path) -> PathBuf {
     config_file.with_file_name("timers.json")
 }
 
@@ -53,36 +55,39 @@ fn slot(org: &str, key: &str) -> String {
 }
 
 impl Timers {
-    /// Read them, or start empty.
+    /// The timers beside this config file, or none.
     ///
     /// Unlike the queue cache, an unreadable file here loses work somebody did:
     /// it is still not an error to read, because refusing to start a new timer
     /// because an old file is corrupt helps nobody, but it is logged rather
     /// than passed over in silence.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
-        match serde_json::from_str::<Self>(&text) {
-            Ok(timers) if timers.version == VERSION => timers,
-            Ok(_) => {
+    pub fn open(config_file: &Path) -> Self {
+        let path = path_for(config_file);
+        let read = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| serde_json::from_str::<Self>(&text));
+        let timers = match read {
+            Some(Ok(timers)) if timers.version == VERSION => timers,
+            Some(Ok(_)) => {
                 tracing::warn!("ignoring timers written by another version");
                 Self::default()
             }
-            Err(error) => {
+            Some(Err(error)) => {
                 tracing::warn!(%error, "ignoring an unreadable timers file");
                 Self::default()
             }
-        }
+            None => Self::default(),
+        };
+        Self { path, ..timers }
     }
 
-    /// Write them back.
-    pub fn save(&mut self, path: &Path) -> std::io::Result<()> {
+    /// Write them back to where they were read from.
+    pub fn save(&mut self) -> std::io::Result<()> {
         self.version = VERSION;
         let text = serde_json::to_string_pretty(self)
             .map_err(|error| std::io::Error::other(error.to_string()))?;
-        std::fs::write(path, text + "\n")
+        std::fs::write(&self.path, text + "\n")
     }
 
     /// The timer for this issue in this organisation.
@@ -210,22 +215,27 @@ mod tests {
     #[test]
     fn a_file_from_another_version_is_ignored_rather_than_misread() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("timers.json");
-        std::fs::write(&path, r#"{"version": 99, "running": {"work/PROJ-1": {}}}"#).expect("write");
+        let config = dir.path().join("config.toml");
+        std::fs::write(
+            dir.path().join("timers.json"),
+            r#"{"version": 99, "running": {"work/PROJ-1": {}}}"#,
+        )
+        .expect("write");
 
-        assert!(Timers::load(&path).running.is_empty());
+        assert!(Timers::open(&config).running.is_empty());
     }
 
     #[test]
     fn what_was_saved_comes_back() {
         let dir = tempfile::tempdir().expect("temp dir");
-        let path = dir.path().join("timers.json");
+        let config = dir.path().join("config.toml");
 
-        let mut timers = Timers::default();
+        let mut timers = Timers::open(&config);
         let _ = timers.start("1", "work", "PROJ-1", stamp("2026-08-29T09:00:00Z"));
-        timers.save(&path).expect("save");
+        timers.save().expect("save");
 
-        let loaded = Timers::load(&path);
+        assert!(dir.path().join("timers.json").exists(), "beside the config");
+        let loaded = Timers::open(&config);
         assert_eq!(
             loaded.get("1", "PROJ-1").map(|entry| entry.started),
             Some(stamp("2026-08-29T09:00:00Z"))

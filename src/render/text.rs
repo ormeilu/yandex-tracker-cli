@@ -656,7 +656,7 @@ pub(crate) fn quoted_block(
 /// a forgotten timer raises. Oldest first, from the store.
 #[must_use]
 pub fn timers(
-    entries: &[&crate::config::timers::Entry],
+    entries: &[&crate::state::timers::Entry],
     now: jiff::Timestamp,
     ctx: &Context,
 ) -> String {

@@ -9,19 +9,48 @@
 //! organisation can be reached through several accounts (admin and read-only).
 //! That is why the token is keyed by account and never by profile.
 
-pub mod cache;
 pub mod paths;
 pub mod store;
-pub mod timers;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use figment::Figment;
-use figment::providers::{Env, Format, Toml};
+// The trait behind `Toml::file`; its name is taken by the output format below.
+use figment::providers::{Env, Format as _, Toml};
 use serde::{Deserialize, Serialize};
 
-use crate::render::Format as OutputFormat;
+/// Output format.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Format {
+    /// Compact key/value text. The default, and the only format tuned for tokens.
+    #[default]
+    Text,
+    /// Our normalised schema, stable across Tracker API changes.
+    Json,
+    /// The upstream payload, verbatim. Escape hatch, never the default.
+    JsonRaw,
+    /// Token-Oriented Object Notation. Always available; it only pays off on
+    /// uniform lists, which is why it is not the default.
+    Toon,
+}
+
+impl std::str::FromStr for Format {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "text" => Ok(Self::Text),
+            "json" => Ok(Self::Json),
+            "json-raw" => Ok(Self::JsonRaw),
+            "toon" => Ok(Self::Toon),
+            other => Err(format!(
+                "unknown format `{other}` (expected text, json, json-raw or toon)"
+            )),
+        }
+    }
+}
 
 /// Which header carries the organisation id. Sending the wrong one is a 403,
 /// so it is a profile-level decision rather than something we probe at runtime.
@@ -99,7 +128,7 @@ pub struct Display {
     /// prompt cache on every call.
     pub extra_fields: Vec<String>,
     /// Output format when stdout is not a terminal.
-    pub format: OutputFormat,
+    pub format: Format,
     /// Draw image attachments inline where the terminal can draw them.
     ///
     /// On by default: a screenshot is usually the most informative thing on a
@@ -116,7 +145,7 @@ impl Default for Display {
             description_lines: 10,
             description_lines_human: None,
             extra_fields: Vec::new(),
-            format: OutputFormat::Text,
+            format: Format::Text,
             images: true,
         }
     }
