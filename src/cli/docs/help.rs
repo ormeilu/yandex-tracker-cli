@@ -1445,7 +1445,7 @@ pub const WIKI_RESTORE: &str = "\
 Restore a deleted Yandex Wiki page.
 
 ```
-ytcli wiki restore 0b6c2a4e-1f3d-4e5a-9b7c-8d9e0f1a2b3c
+ytcli wiki restore 00000000-0000-4000-8000-000000000001
 ```
 
 Takes the token that `wiki delete` printed. Prints the restored page and how
