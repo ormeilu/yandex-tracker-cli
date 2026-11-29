@@ -249,6 +249,8 @@ allowlist is worth having. For Claude Code, in `.claude/settings.json`:
       "Bash(ytcli goal delete:*)",
       "Bash(ytcli project place:*)",
       "Bash(ytcli queue create:*)",
+      "Bash(ytcli queue grant:*)",
+      "Bash(ytcli queue revoke:*)",
       "Bash(ytcli issue create:*)",
       "Bash(ytcli issue update:*)",
       "Bash(ytcli issue comment:*)",

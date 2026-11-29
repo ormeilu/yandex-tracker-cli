@@ -52,7 +52,15 @@ pub struct DictEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
     pub login: String,
+    /// Tracker's id for the account. In a Yandex 360 organisation this is not
+    /// the number the Wiki knows the person by; that is `passport_uid`.
     pub uid: String,
+    /// The Yandex ID (`passportUid`), which the Wiki calls a user's `uid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passport_uid: Option<String>,
+    /// The Identity Hub id (`cloudUid`), for organisations in Yandex Cloud.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_uid: Option<String>,
     pub display: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,

@@ -1034,12 +1034,76 @@ impl Client {
             Err(_) => None,
         };
 
+        let team_without_access = if unreadable.is_empty() {
+            self.team_without_access(key, &permissions, &access).await
+        } else {
+            Vec::new()
+        };
+
         Ok(QueueAccess {
             permissions,
             access,
             you,
+            team_without_access,
             unreadable,
         })
+    }
+
+    /// Members of the queue's team who hold no right in it.
+    ///
+    /// The team is a list of people, not a permission: Tracker's own access
+    /// page calls the role "does not affect access". Someone added to the team
+    /// and to nothing else cannot see the queue, and nothing says so.
+    ///
+    /// Left empty when a group holds a right: the resolved list may or may not
+    /// spell a group's members out, and a false "has no access" is worse than
+    /// saying nothing.
+    async fn team_without_access(
+        &self,
+        key: &str,
+        permissions: &[Permission],
+        access: &[Permission],
+    ) -> Vec<Holder> {
+        if permissions
+            .iter()
+            .chain(access)
+            .any(|entry| !entry.groups.is_empty())
+        {
+            return Vec::new();
+        }
+        let Ok(queue) = self
+            .get_value(
+                &format!("/v3/queues/{key}?expand=team"),
+                &format!("team of queue {key}"),
+            )
+            .await
+        else {
+            return Vec::new();
+        };
+        queue
+            .get("teamUsers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Holder::parse)
+            .filter(|member| {
+                !access
+                    .iter()
+                    .any(|entry| entry.users.iter().any(|holder| holder.id == member.id))
+            })
+            .collect()
+    }
+
+    /// `PATCH /v3/queues/{key}/permissions` — add or remove holders of rights.
+    pub async fn update_queue_permissions(&self, key: &str, body: &Value) -> Result<(), ApiError> {
+        self.send_value(
+            reqwest::Method::PATCH,
+            &format!("/v3/queues/{key}/permissions"),
+            Some(body),
+            &format!("permissions of queue {key}"),
+        )
+        .await?;
+        Ok(())
     }
 
     /// `POST /v3/bulkchange/_update` — change many issues in one request.
@@ -2385,6 +2449,8 @@ pub struct QueueAccess {
     /// The id of the user the token belongs to, when it could be read. What
     /// makes "who is allowed" into "am I allowed".
     pub you: Option<String>,
+    /// Team members who hold no right: the team grants nothing by itself.
+    pub team_without_access: Vec<Holder>,
     pub unreadable: Vec<Unreadable>,
 }
 

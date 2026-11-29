@@ -912,6 +912,36 @@ a resolution — so `--no-issues` is there for a caller who only wanted the date
 A sprint whose issues cannot be counted still prints: the dates were read, and
 losing them to report a failed count would answer less than was already known.";
 
+pub const QUEUE_GRANT: &str = "\
+Give people or groups rights in a queue.
+
+```
+ytcli queue grant PROJ --user anna --user ivan --access create,write
+ytcli queue grant PROJ --user anna --access read
+ytcli queue grant PROJ --group 42 --access read --dry-run
+```
+
+Rights are create, write, read and grant (queue settings). The change adds the
+people named and leaves everyone else's rights as they were; `queue access`
+shows the result.
+
+The queue team is not access: someone on the team and in no right cannot see
+the queue, which `queue access` points out. A person whose Tracker licence is
+read-only gains nothing from write. The profile and organisation are announced
+first, and `--dry-run` sends nothing.";
+
+pub const QUEUE_REVOKE: &str = "\
+Take rights in a queue away from people or groups.
+
+```
+ytcli queue revoke PROJ --user anna --access write
+ytcli queue revoke PROJ --user anna --access create,write,read
+```
+
+Removes only the people and rights named. A right someone holds through a role
+(assignee, author, follower) or a group is not theirs to lose this way, so
+check `queue access` afterwards. Announced first; `--dry-run` sends nothing.";
+
 pub const QUEUE_LOCAL_FIELDS: &str = "\
 List the fields this queue defines itself.
 
@@ -1467,8 +1497,12 @@ ytcli wiki grant users/ilubenets/runbook --role reader --group dir:42 --no-inher
 ```
 
 Roles are reader, editor, extra_editor (editor plus managing access) and
-author. The Wiki takes a uid, so a `--user` login is looked up in Tracker.
-`--uid`, `--cloud-uid` and `--group SOURCE:ID` name someone directly.
+author. The Wiki takes an id, so a `--user` login is looked up in Tracker and
+granted by its Yandex ID (`passportUid`), then its cloud uid, then Tracker's own
+uid, each tried only when the Wiki answers `USER_NOT_FOUND` to the one before.
+In a Yandex 360 organisation Tracker's uid is not the Wiki's, so `--uid` takes
+the Yandex ID, which `user get` shows as `yandex id`. `--cloud-uid` and
+`--group SOURCE:ID` name someone directly.
 
 The Wiki refuses a change that would lock you out of the page yourself,
 unless `--allow-selflock` says otherwise. The profile and organisation are

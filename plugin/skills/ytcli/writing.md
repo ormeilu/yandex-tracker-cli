@@ -132,6 +132,7 @@ ytcli project create -s "Storage rework"   # also on portfolio and goal
 ytcli project update 655… --lead ilubenets
 ytcli project delete 655… --yes
 ytcli queue create -k OPS -n Operations --like PROJ --yes
+ytcli queue grant PROJ --user anna --access create,write   # revoke: same flags
 ```
 
 `update` and `delete` read the entity first: `update` quotes the version it
@@ -143,6 +144,10 @@ does: a project holds no issues of its own.
 `queue create` needs `--yes` even for one queue: a key is claimed once, Tracker
 deletes a queue by hiding it, and the key stays spent. `--like` copies the issue
 types, workflows and defaults from a queue that already works.
+
+`queue grant` and `queue revoke` add or remove only the people and groups named.
+The queue team is not access: someone on it and in no right cannot see the
+queue, and `queue access` says so.
 
 Values in `--set` are read as JSON when they parse as JSON, and as strings
 otherwise. `--set storyPoints=3` sends a number, `--set summary=3` would too —

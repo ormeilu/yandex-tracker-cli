@@ -147,6 +147,9 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
   ytcli queue create -k OPS -n Operations --like PROJ --yes
                                         copies issue types, workflows and defaults from
                                         --like. --yes always: a key is claimed once
+  ytcli queue grant PROJ --user anna --access create,write
+                                        also --group ID, repeatable; revoke takes the same.
+                                        The queue team grants nothing by itself
 
 ## worklog
   ytcli worklog find --by me --since 7d  where the week went, across every issue
@@ -166,7 +169,8 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
 ## user
   ytcli user list                       login, name, email, and whether the account is
                                         active, dismissed or external
-  ytcli user get ilubenets              by login or uid; `me` is not one — see auth status
+  ytcli user get ilubenets              by login or uid; `me` is not one — see auth status;
+                                        shows the Yandex ID that wiki grant uses
   ytcli user find ivan [--scan 5000]    Tracker has no user search, so this reads the
                                         directory and filters here; --scan caps the reading
 

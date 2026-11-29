@@ -223,10 +223,10 @@ pub enum WikiCommand {
         /// `reader`, `editor`, `extra_editor` (may also manage access) or `author`.
         #[arg(long, value_parser = ["reader", "editor", "extra_editor", "author"])]
         role: String,
-        /// A login; its uid is looked up in Tracker.
+        /// A login; its Yandex ID is looked up in Tracker.
         #[arg(long, group = "who")]
         user: Option<String>,
-        /// A user's uid, as the organisation's directory has it.
+        /// A user's Yandex ID: Tracker's `passportUid`, not its `uid`.
         #[arg(long, group = "who")]
         uid: Option<String>,
         /// A user's Yandex Cloud id.
@@ -1457,7 +1457,7 @@ async fn show_access(page: &str, session: &Session) -> ExitCode {
 
 /// Whom a grant is for, as it was named.
 enum Grantee<'a> {
-    /// A login, whose uid Tracker knows.
+    /// A login, whose ids Tracker knows.
     Login(&'a str),
     Uid(&'a str),
     CloudUid(&'a str),
@@ -1467,10 +1467,10 @@ enum Grantee<'a> {
 
 /// Give a user or a group a role on a page.
 ///
-/// The Wiki takes a uid, and people know logins; so a login is looked up in
+/// The Wiki takes an id, and people know logins; so a login is looked up in
 /// Tracker, which is in the same organisation. That lookup is a request, and
-/// it happens after the gate, so a dry run shows where the uid will go
-/// rather than making it.
+/// it happens after the gate, so a dry run shows where the id will go rather
+/// than making it.
 async fn grant(
     page: &str,
     role: &str,
@@ -1489,10 +1489,10 @@ async fn grant(
     };
 
     let mut body = serde_json::json!({ "role": role });
-    let by_cloud_uid = matches!(who, Grantee::CloudUid(_));
     let named_as = match who {
         Grantee::Login(login) => {
-            body["user"] = serde_json::json!({ "uid": format!("<uid of {login}, from Tracker>") });
+            body["user"] =
+                serde_json::json!({ "uid": format!("<Yandex ID of {login}, from Tracker>") });
             login.to_owned()
         }
         Grantee::Uid(uid) => {
@@ -1530,47 +1530,87 @@ async fn grant(
         return code;
     }
 
-    if let Grantee::Login(login) = who {
-        match client.user(login).await {
-            Ok(person) if !person.uid.is_empty() => {
-                body["user"] = serde_json::json!({ "uid": person.uid });
-            }
-            Ok(_) => {
-                return report(
-                    &format!("Tracker knows {login} but gives no uid for them; pass --uid"),
-                    ExitCode::NotFound,
-                );
+    let identities = match who {
+        Grantee::Login(login) => match client.user(login).await {
+            Ok(person) => {
+                let identities = identities_of(&person);
+                if identities.is_empty() {
+                    return report(
+                        &format!(
+                            "Tracker knows {login} but gives no id for them; pass --uid or \
+                             --cloud-uid"
+                        ),
+                        ExitCode::NotFound,
+                    );
+                }
+                identities
             }
             Err(error) => return failed(&error),
-        }
-    }
+        },
+        _ => vec![(body["user"].clone(), String::new())],
+    };
     let id = match client.wiki_page_id(&slug).await {
         Ok(id) => id,
         Err(error) => return failed(&error),
     };
-    match client.wiki_grant(id, &body, allow_selflock).await {
-        Ok(entry) => done(
-            session,
-            format!(
-                "granted {role} on {slug} to {named_as} (access {})\n",
-                entry.id
-            ),
-            &serde_json::json!({
-                "action": "granted", "slug": slug, "role": role, "who": named_as,
-                "access": entry.id
-            }),
-        ),
-        Err(error) if is_user_not_found(&error) => {
-            report(&user_not_found(&slug, by_cloud_uid), ExitCode::ApiRejected)
+
+    // A refusal with `USER_NOT_FOUND` granted nothing, so the next id Tracker
+    // has for the person can be tried without risking a second grant.
+    let mut tried = Vec::new();
+    for (identity, label) in identities {
+        if !identity.is_null() {
+            body["user"] = identity;
         }
-        Err(error) => failed(&error),
+        match client.wiki_grant(id, &body, allow_selflock).await {
+            Ok(entry) => {
+                return done(
+                    session,
+                    format!(
+                        "granted {role} on {slug} to {named_as} (access {})\n",
+                        entry.id
+                    ),
+                    &serde_json::json!({
+                        "action": "granted", "slug": slug, "role": role, "who": named_as,
+                        "access": entry.id
+                    }),
+                );
+            }
+            Err(error) if is_user_not_found(&error) => tried.push(label),
+            Err(error) => return failed(&error),
+        }
     }
+    report(&user_not_found(&slug, &who, &tried), ExitCode::ApiRejected)
+}
+
+/// Every id Tracker has for a person, in the order the Wiki is likeliest to
+/// know them by: the Yandex ID, then the Identity Hub id, then Tracker's own.
+///
+/// In a Yandex 360 organisation Tracker's `uid` is its own number and the Wiki
+/// refuses it; the Yandex ID is what the Wiki calls `uid`.
+fn identities_of(person: &crate::api::models::Person) -> Vec<(serde_json::Value, String)> {
+    let mut identities: Vec<(serde_json::Value, String)> = Vec::new();
+    if let Some(id) = &person.passport_uid {
+        identities.push((serde_json::json!({ "uid": id }), format!("Yandex ID {id}")));
+    }
+    if let Some(id) = &person.cloud_uid {
+        identities.push((
+            serde_json::json!({ "cloud_uid": id }),
+            format!("cloud uid {id}"),
+        ));
+    }
+    if !person.uid.is_empty() && person.passport_uid.as_deref() != Some(person.uid.as_str()) {
+        identities.push((
+            serde_json::json!({ "uid": person.uid }),
+            format!("Tracker uid {}", person.uid),
+        ));
+    }
+    identities
 }
 
 /// The Wiki answers a grant with `USER_NOT_FOUND` for a user who plainly
-/// exists: when the caller may not manage access on the page, and when the
-/// organisation keys its users by cloud uid. Read literally, the code sends
-/// people to check an identity that is fine.
+/// exists: when it was given an id it does not key users on, and when the
+/// caller may not manage access on the page. Read literally, the code sends
+/// people to check an identity that may be fine.
 fn is_user_not_found(error: &crate::api::error::ApiError) -> bool {
     matches!(
         error,
@@ -1579,16 +1619,35 @@ fn is_user_not_found(error: &crate::api::error::ApiError) -> bool {
     )
 }
 
-fn user_not_found(slug: &str, by_cloud_uid: bool) -> String {
-    let mut advice = format!(
-        "the Wiki did not accept this identity for a grant on `{slug}` (USER_NOT_FOUND). \
-         If the user exists in Tracker, you may not be an author of the page: only authors \
-         grant, so ask one of those `ytcli wiki access {slug}` lists"
+/// What to say once every id has been refused.
+///
+/// Authorship is blamed only when the id question is settled: after every id
+/// Tracker has for a login. An id passed by hand may simply be the wrong kind.
+fn user_not_found(slug: &str, who: &Grantee<'_>, tried: &[String]) -> String {
+    let authors = format!(
+        "only authors of a page may grant, so ask one of those `ytcli wiki access {slug}` lists"
     );
-    if !by_cloud_uid {
-        advice.push_str("; or the organisation keys users by cloud uid: try --cloud-uid");
+    match who {
+        Grantee::Login(login) => format!(
+            "the Wiki did not accept {login} for a grant on `{slug}` (USER_NOT_FOUND) under any \
+             id Tracker has for them ({}). With every id refused, you are likely not allowed \
+             to manage access here: {authors}",
+            tried.join(", ")
+        ),
+        Grantee::Uid(uid) => format!(
+            "the Wiki did not accept uid {uid} for a grant on `{slug}` (USER_NOT_FOUND). It \
+             wants the Yandex ID, which Tracker calls passportUid and `ytcli user get LOGIN` \
+             shows as `yandex id`; `--user LOGIN` looks it up. If the id is right, {authors}"
+        ),
+        Grantee::CloudUid(id) => format!(
+            "the Wiki did not accept cloud uid {id} for a grant on `{slug}` (USER_NOT_FOUND). \
+             `--user LOGIN` tries every id Tracker has. If the id is right, {authors}"
+        ),
+        Grantee::Group(_) => format!(
+            "the Wiki did not accept this group for a grant on `{slug}` (USER_NOT_FOUND); \
+             {authors}"
+        ),
     }
-    advice
 }
 
 /// Change one grant.
