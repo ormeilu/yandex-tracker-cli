@@ -2,4 +2,5 @@
 # so nothing downstream breaks when we move forward.
 [toolchain]
 channel = "stable"
-components = ["rustfmt", "clippy"]
+# rust-analyzer and rust-src feed deslop-please, which reads its index.
+components = ["rustfmt", "clippy", "rust-analyzer", "rust-src"]

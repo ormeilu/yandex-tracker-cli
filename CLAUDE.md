@@ -43,7 +43,16 @@ token, no token passed as a command-line argument (arguments are visible in `ps`
 ## Conventions
 
 - Everything is in English: code, comments, docs, help text, commit messages.
-- `just check` is the gate: `cargo fmt`, `clippy -D warnings`, tests, `cargo deny`.
+- `just check` is the gate: `cargo fmt`, `clippy -D warnings`, tests, `cargo deny`,
+  and `just structure`.
+- `just structure` runs [`deslop-please`](https://github.com/deterministic-machines/deslop-please)
+  against `.deslop-please.allow`. Fix what it flags from first principles, not
+  by moving code to hide it: for `module-cycle` and `tangle`, decide which layer
+  each module sits at; for `field-leak` and `shallow-module`, ask why the
+  fields or functions exist and hide them behind operations shaped like their
+  uses, fixing one type's leaks together. Draw the before and after structure
+  for the reviewer. After paying debt off, `just structure-baseline` and check
+  that the allowlist diff only removes lines.
 - Comments explain *why*, and only where the reason is not evident from the code.
   Do not narrate what the next line does.
 - `unwrap`, `expect`, `panic!` and direct `println!` are denied by lints in
