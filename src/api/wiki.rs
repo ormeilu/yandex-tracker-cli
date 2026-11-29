@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api::Client;
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, Effect};
 
 /// Default Wiki API root. Overridable so tests can point at a `wiremock` server.
 pub const DEFAULT_WIKI_URL: &str = "https://api.wiki.yandex.net";
@@ -198,7 +198,13 @@ impl Client {
         }
         let url = format!("{}/v1/search", self.wiki_url);
         let (value, _) = self
-            .send_url(reqwest::Method::POST, &url, Some(&body), "wiki search")
+            .send_as(
+                reqwest::Method::POST,
+                &url,
+                Some(&body),
+                "wiki search",
+                Effect::Read,
+            )
             .await
             .map_err(refused)?;
         let answer: SearchAnswer = serde_json::from_value(value).map_err(ApiError::Decode)?;

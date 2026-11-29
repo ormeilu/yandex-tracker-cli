@@ -36,7 +36,7 @@ pub enum IssueCommand {
     /// `issue list` too, and a "no such subcommand" for a verb the tool already
     /// uses everywhere else costs a round trip to discover nothing.
     #[command(visible_alias = "list", long_about = crate::cli::help::md(crate::cli::help::ISSUE_FIND))]
-    Find(FindArgs),
+    Find(FindCommand),
     /// Count matching issues without fetching them. The cheapest question here.
     #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_COUNT))]
     Count(FindArgs),
@@ -119,14 +119,7 @@ pub enum IssueCommand {
     /// trade. `add` is the same thing said explicitly.
     #[command(args_conflicts_with_subcommands = true,
               long_about = crate::cli::help::md(crate::cli::help::ISSUE_COMMENT))]
-    Comment {
-        #[command(subcommand)]
-        command: Option<CommentCommand>,
-        /// Issue to comment on.
-        key: Option<String>,
-        /// Comment body; `-` reads from stdin.
-        text: Option<String>,
-    },
+    Comment(CommentGroup),
     /// Show the worklog of an issue.
     #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_WORKLOGS))]
     Worklogs { key: String },
@@ -253,6 +246,20 @@ pub enum WorklogCommand {
     Delete { key: String, id: String },
 }
 
+/// `issue comment`: a subcommand, or the bare form that predates them.
+#[derive(Debug, Args)]
+pub struct CommentGroup {
+    #[command(subcommand)]
+    command: Option<CommentCommand>,
+    /// Issue to comment on.
+    key: Option<String>,
+    /// Comment body; `-` reads from stdin.
+    text: Option<String>,
+    /// Read the body from a file instead, or `-` for stdin.
+    #[arg(long, value_name = "PATH", conflicts_with = "text")]
+    from: Option<String>,
+}
+
 /// Editing comments. Reading them is `issue comments`.
 #[derive(Debug, Subcommand)]
 pub enum CommentCommand {
@@ -261,7 +268,11 @@ pub enum CommentCommand {
     Add {
         key: String,
         /// Comment body; `-` reads from stdin.
-        text: String,
+        #[arg(required_unless_present = "from")]
+        text: Option<String>,
+        /// Read the body from a file instead, or `-` for stdin.
+        #[arg(long, value_name = "PATH", conflicts_with = "text")]
+        from: Option<String>,
     },
     /// Replace the text of a comment.
     #[command(long_about = crate::cli::help::md(crate::cli::help::COMMENT_EDIT))]
@@ -270,7 +281,11 @@ pub enum CommentCommand {
         /// Comment id, from `issue comments`.
         id: String,
         /// The new body in full; `-` reads from stdin.
-        text: String,
+        #[arg(required_unless_present = "from")]
+        text: Option<String>,
+        /// Read the new body from a file instead, or `-` for stdin.
+        #[arg(long, value_name = "PATH", conflicts_with = "text")]
+        from: Option<String>,
     },
     /// Remove a comment.
     #[command(long_about = crate::cli::help::md(crate::cli::help::COMMENT_DELETE))]
@@ -322,6 +337,19 @@ pub enum LinkCommand {
     Delete { key: String, id: String },
 }
 
+/// `find`: the shared filters, and what each row shows.
+///
+/// `--fields` is not on `count`, which prints a number and no rows.
+#[derive(Debug, Args, Clone)]
+pub struct FindCommand {
+    #[command(flatten)]
+    pub filter: FindArgs,
+    /// Comma-separated fields for each row, as `issue get --fields` takes them;
+    /// accepts custom field keys. Text output only.
+    #[arg(long, value_delimiter = ',')]
+    pub fields: Vec<String>,
+}
+
 /// Search arguments shared by `find` and `count`.
 #[derive(Debug, Args, Clone)]
 pub struct FindArgs {
@@ -370,7 +398,7 @@ pub struct FindArgs {
 pub async fn run(command: &IssueCommand, session: &Session) -> ExitCode {
     match command {
         IssueCommand::Get { keys, fields } => get(keys, fields, session).await,
-        IssueCommand::Find(args) => find(args, session).await,
+        IssueCommand::Find(command) => find(command, session).await,
         IssueCommand::Count(args) => count(args, session).await,
         IssueCommand::Links { key, relationships } => links(key, *relationships, session).await,
         IssueCommand::Remotelinks { key } => remote_links(key, session).await,
@@ -430,16 +458,7 @@ pub async fn run(command: &IssueCommand, session: &Session) -> ExitCode {
             )
             .await
         }
-        IssueCommand::Comment { command, key, text } => match (command, key, text) {
-            (Some(command), _, _) => comment_write(command, session).await,
-            (None, Some(key), Some(text)) => comment(key, text, session).await,
-            // clap cannot require two positionals that a subcommand replaces,
-            // so the bare form is checked here rather than in the parser.
-            (None, ..) => report(
-                &"usage: ytcli issue comment <KEY> <TEXT>, or `issue comment --help`",
-                ExitCode::ConfirmationRequired,
-            ),
-        },
+        IssueCommand::Comment(group) => comment_group(group, session).await,
         IssueCommand::Transition {
             keys,
             to,
@@ -645,17 +664,41 @@ async fn worklog_edit(
     }
 }
 
+async fn comment_group(group: &CommentGroup, session: &Session) -> ExitCode {
+    let (text, from) = (group.text.as_deref(), group.from.as_deref());
+    match (&group.command, group.key.as_deref()) {
+        (Some(command), _) => comment_write(command, session).await,
+        (None, Some(key)) if text.is_some() || from.is_some() => {
+            comment(key, text, from, session).await
+        }
+        // clap cannot require two positionals that a subcommand replaces,
+        // so the bare form is checked here rather than in the parser.
+        (None, _) => report(
+            &"usage: ytcli issue comment <KEY> <TEXT>, or <KEY> --from <PATH>; \
+              see `issue comment --help`",
+            ExitCode::ConfirmationRequired,
+        ),
+    }
+}
+
 /// Adding, rewriting and removing comments.
 async fn comment_write(command: &CommentCommand, session: &Session) -> ExitCode {
     match command {
-        CommentCommand::Add { key, text } => comment(key, text, session).await,
-        CommentCommand::Edit { key, id, text } => {
+        CommentCommand::Add { key, text, from } => {
+            comment(key, text.as_deref(), from.as_deref(), session).await
+        }
+        CommentCommand::Edit {
+            key,
+            id,
+            text,
+            from,
+        } => {
             let (client, key) = match session.client_for(key).await {
                 Ok(pair) => pair,
                 Err(code) => return code,
             };
 
-            let text_body = match body_text(text) {
+            let text_body = match text_from(text.as_deref(), from.as_deref()) {
                 Ok(text) => text,
                 Err(code) => return code,
             };
@@ -1300,7 +1343,12 @@ fn query_for(args: &FindArgs, session: &Session) -> Result<String, ExitCode> {
     Ok(filter.to_query())
 }
 
-async fn find(args: &FindArgs, session: &Session) -> ExitCode {
+async fn find(command: &FindCommand, session: &Session) -> ExitCode {
+    let args = &command.filter;
+    let fields = match row_fields(&command.fields) {
+        Ok(fields) => fields,
+        Err(code) => return code,
+    };
     let client = match session.client() {
         Ok(client) => client,
         Err(code) => return code,
@@ -1317,16 +1365,77 @@ async fn find(args: &FindArgs, session: &Session) -> ExitCode {
     };
 
     if args.all {
-        return find_all(&client, &query, per_page, args, session).await;
+        return find_all(&client, &query, per_page, args, fields.as_deref(), session).await;
     }
 
     match client.search(&query, args.page.max(1), per_page).await {
-        Ok(page) => emit_page(&page, session),
-        Err(error) => {
-            let code = error.exit_code();
-            report(&error, code)
-        }
+        Ok(page) => emit_page(&page, fields.as_deref(), session),
+        Err(error) => search_failed(&error, args),
     }
+}
+
+/// What `--fields` asks each row of a search to show.
+///
+/// `None` is the usual table. The key starts every row anyway, so asking for
+/// it again is dropped rather than printed twice; `links` is refused, because a
+/// search answers without them and a row of `links=none` would be a lie.
+fn row_fields(requested: &[String]) -> Result<Option<Vec<String>>, ExitCode> {
+    if requested.is_empty() {
+        return Ok(None);
+    }
+    if requested.iter().any(|field| field == "links") {
+        return Err(report(
+            &"search results carry no links: use `ytcli issue get <KEY> --fields links`",
+            ExitCode::ConfirmationRequired,
+        ));
+    }
+    Ok(Some(
+        requested
+            .iter()
+            .filter(|field| field.as_str() != "key")
+            .cloned()
+            .collect(),
+    ))
+}
+
+/// Report a refused search, pointing at the flag that does what the filter
+/// could not.
+///
+/// Tracker calls the filter `"Parent Issue"`, and `Parent:` is a bare 422 that
+/// names a filter which does not exist. `--parent` already knows the right
+/// name, so the refusal says to use it.
+fn search_failed(error: &crate::api::error::ApiError, args: &FindArgs) -> ExitCode {
+    let code = error.exit_code();
+    let Some(yql) = args.yql.as_deref() else {
+        return report(error, code);
+    };
+    let crate::api::error::ApiError::Rejected { message, .. } = error else {
+        return report(error, code);
+    };
+    let lowered = yql.to_ascii_lowercase();
+    if !message.to_lowercase().contains("parent") || lowered.contains("parent issue") {
+        return report(error, code);
+    }
+
+    // `to_ascii_lowercase` keeps byte offsets, so the position found in the
+    // lowered text indexes the original.
+    let key = lowered.find("parent:").and_then(|at| {
+        let rest = yql.get(at + "parent:".len()..)?.trim_start();
+        let token: String = rest
+            .trim_start_matches('"')
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .collect();
+        token.contains('-').then_some(token)
+    });
+    let hint = key.map_or_else(
+        || "use `ytcli issue find --parent <KEY>` for sub-issues".to_owned(),
+        |key| format!("use `ytcli issue find --parent {key}` for its sub-issues"),
+    );
+    report(
+        &format!("{error} — Tracker has no Parent filter; {hint}"),
+        code,
+    )
 }
 
 /// Walk every page up to the ceiling.
@@ -1338,6 +1447,7 @@ async fn find_all(
     query: &str,
     per_page: u32,
     args: &FindArgs,
+    fields: Option<&[String]>,
     session: &Session,
 ) -> ExitCode {
     let max = args.max.unwrap_or(session.display().max);
@@ -1351,8 +1461,7 @@ async fn find_all(
             Ok(page) => page,
             Err(error) => {
                 walk.finish();
-                let code = error.exit_code();
-                return report(&error, code);
+                return search_failed(&error, args);
             }
         };
         total = page.total.or(total);
@@ -1387,19 +1496,23 @@ async fn find_all(
         per_page: count.max(1),
         total: total.or(Some(u64::from(count))),
     };
-    emit_page(&page, session)
+    emit_page(&page, fields, session)
 }
 
 fn emit_page(
     page: &crate::api::models::Page<crate::api::models::Issue>,
+    fields: Option<&[String]>,
     session: &Session,
 ) -> ExitCode {
-    let rendered = match session.render.format {
-        Format::Text => Ok(text::issue_page(page, &session.render)),
+    let rendered = match (session.render.format, fields) {
+        (Format::Text, Some(fields)) => {
+            Ok(text::issue_page_selected(page, fields, &session.render))
+        }
+        (Format::Text, None) => Ok(text::issue_page(page, &session.render)),
         // The upstream payload for a search is an array of issues; raw and
         // normalised differ only in field names, so raw maps onto our schema.
-        Format::JsonRaw => machine(&page.items, Format::Json),
-        other => machine(&page.items, other),
+        (Format::JsonRaw, _) => machine(&page.items, Format::Json),
+        (other, _) => machine(&page.items, other),
     };
 
     match rendered {
@@ -1427,10 +1540,7 @@ async fn count(args: &FindArgs, session: &Session) -> ExitCode {
             emit(&format!("{count}\n"));
             ExitCode::Success
         }
-        Err(error) => {
-            let code = error.exit_code();
-            report(&error, code)
-        }
+        Err(error) => search_failed(&error, args),
     }
 }
 
@@ -1731,11 +1841,39 @@ fn body_text(raw: &str) -> Result<String, ExitCode> {
     if raw != "-" {
         return Ok(raw.to_owned());
     }
+    read_from("-")
+}
 
-    let mut text = String::new();
-    match std::io::Read::read_to_string(&mut std::io::stdin(), &mut text) {
-        Ok(_) => Ok(text),
-        Err(error) => Err(report(&error, ExitCode::Failure)),
+/// Text from a file, or from stdin for `-`: what `--from` means everywhere,
+/// the Wiki commands included.
+fn read_from(path: &str) -> Result<String, ExitCode> {
+    if path == "-" {
+        let mut text = String::new();
+        return match std::io::Read::read_to_string(&mut std::io::stdin(), &mut text) {
+            Ok(_) => Ok(text),
+            Err(error) => Err(report(&error, ExitCode::Failure)),
+        };
+    }
+    std::fs::read_to_string(path).map_err(|error| {
+        report(
+            &format!("could not read {path}: {error}"),
+            ExitCode::Failure,
+        )
+    })
+}
+
+/// A comment body, from the argument or from `--from`.
+///
+/// The Wiki commands already took long text with `--from`, and the same habit
+/// failing on a comment cost a round trip to learn a second spelling.
+fn text_from(text: Option<&str>, from: Option<&str>) -> Result<String, ExitCode> {
+    match (text, from) {
+        (_, Some(path)) => read_from(path),
+        (Some(text), None) => body_text(text),
+        (None, None) => Err(report(
+            &"no comment text: pass it as an argument, or --from <PATH>",
+            ExitCode::ConfirmationRequired,
+        )),
     }
 }
 
@@ -1752,12 +1890,9 @@ fn description_of(inline: Option<&str>, file: Option<&str>) -> Result<Option<Str
             ExitCode::ConfirmationRequired,
         )),
         (Some(text), None) => body_text(text).map(Some),
-        (None, Some(path)) => match std::fs::read_to_string(path) {
+        (None, Some(path)) => match read_from(path) {
             Ok(text) => Ok(Some(text)),
-            Err(error) => Err(report(
-                &format!("could not read {path}: {error}"),
-                ExitCode::Failure,
-            )),
+            Err(code) => Err(code),
         },
         (None, None) => Ok(None),
     }
@@ -1812,11 +1947,31 @@ async fn create(queue: Option<&str>, changes: &Changes<'_>, session: &Session) -
             emit(&format!("{}  {}\n", issue.key, issue.summary));
             ExitCode::Success
         }
-        Err(error) => {
-            let code = error.exit_code();
-            report(&error, code)
-        }
+        Err(error) => write_failed(&error, Some(queue)),
     }
+}
+
+/// Report a refused write, and say where to look when it was the priority.
+///
+/// `dict list` shows the organisation's priorities, and a queue may accept
+/// only some of them. Neither the refusal nor any endpoint says which, so the
+/// hint names the value the queue is known to accept: the one it starts
+/// issues with.
+fn write_failed(error: &crate::api::error::ApiError, queue: Option<&str>) -> ExitCode {
+    let code = error.exit_code();
+    if let crate::api::error::ApiError::Rejected { message, .. } = error
+        && message.to_lowercase().contains("priority")
+    {
+        let queue = queue.unwrap_or("<QUEUE>");
+        return report(
+            &format!(
+                "{error} — `dict list` shows the organisation's priorities and a queue may \
+                 accept fewer; `ytcli queue get {queue}` names the one it starts issues with"
+            ),
+            code,
+        );
+    }
+    report(error, code)
 }
 
 /// The fields an `issue create` or `issue update` was asked to write, in the
@@ -2006,7 +2161,6 @@ async fn update(
                 ));
             }
             Err(error) => {
-                let code = error.exit_code();
                 // The tally first: how far it got is the part that decides what
                 // the caller has to do next.
                 if keys.len() > 1 {
@@ -2016,7 +2170,7 @@ async fn update(
                         &session.render,
                     ));
                 }
-                return report(&error, code);
+                return write_failed(&error, crate::config::cache::queue_of(key));
             }
         }
     }
@@ -2130,14 +2284,19 @@ async fn finished(
     ExitCode::ApiRejected
 }
 
-async fn comment(target: &str, raw: &str, session: &Session) -> ExitCode {
+async fn comment(
+    target: &str,
+    text: Option<&str>,
+    from: Option<&str>,
+    session: &Session,
+) -> ExitCode {
     let (client, key) = match session.client_for(target).await {
         Ok(pair) => pair,
         Err(code) => return code,
     };
     let key = key.as_str();
 
-    let text_body = match body_text(raw) {
+    let text_body = match text_from(text, from) {
         Ok(text) => text,
         Err(code) => return code,
     };

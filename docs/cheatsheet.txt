@@ -67,6 +67,7 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
   ytcli issue find -q PROJ --text MTU --text ICMP   duplicate check before `issue create`;
                                         matches either term in summary, description or comments
   ytcli issue find --parent PROJ-7        children (YQL: '"Parent Issue": "PROJ-7"')
+  ytcli issue find --parent PROJ-7 --fields status,priority   one `KEY  f=v` line per issue
   ytcli issue find --epic PROJ-8          issues in an epic (YQL: 'Epic: "PROJ-8"')
   ytcli issue find --yql 'Queue: PROJ AND Status: Open'   read-only search language
   ytcli issue count -q PROJ -s open     one number, the cheapest question here
@@ -94,7 +95,7 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
                                         and a reason per issue that did not.
                                         --no-wait returns the id instead
   ytcli bulk status ID                  how far a bulk change got; read-only
-  ytcli issue comment PROJ-1 "text"     use - to read the body from stdin
+  ytcli issue comment PROJ-1 "text"     --from FILE reads the body from a file, - from stdin
   ytcli issue comment edit PROJ-1 ID "text"   replaces the body; also: comment delete
   ytcli issue worklog edit PROJ-1 ID -d 2h    also: -m "text"; pass what is wrong
   ytcli issue transition PROJ-1         omit the id to list what is available
@@ -157,6 +158,8 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
 ## dict
   ytcli dict list                       types, priorities, statuses, resolutions — all four
   ytcli dict list --kind priorities     one of them
+  ytcli dict list -q PROJ               types and resolutions narrowed to the queue;
+                                        priorities stay the organisation's list
                                         quote KEY, never NAME: the name comes back in the
                                         organisation's language, the key does not
 
@@ -262,7 +265,7 @@ ytcli — Yandex Tracker from the command line. Compact output by default.
   ytcli wiki delete SLUG|URL [--recursive --yes]
                                         prints the recovery token once, and the command that uses it
   ytcli wiki restore TOKEN              undo a delete
-  ytcli wiki comment SLUG|URL "text"|- [--reply-to ID] [--quote "passage"]
+  ytcli wiki comment SLUG|URL "text"|-|--from FILE [--reply-to ID] [--quote "passage"]
   ytcli wiki delete-comment SLUG|URL ID --yes
                                         no undo, hence --yes; the Wiki has no edit or resolve
   ytcli wiki access SLUG|URL            policy, then grants: id, role, user|group, via, who

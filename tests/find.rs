@@ -282,3 +282,111 @@ async fn a_bare_number_without_a_default_queue_is_refused() {
             .is_empty()
     );
 }
+
+/// `find --fields` prints what `get --fields` prints, one issue per line, and
+/// still closes with the tally. The key starts each row, so asking for it is
+/// not a second copy of it.
+#[tokio::test]
+async fn fields_pick_what_each_row_shows() {
+    let harness = Harness::new().await;
+    search_returns(&harness, "2").await;
+
+    harness
+        .run(&[
+            "issue",
+            "find",
+            "-q",
+            "PROJ",
+            "--fields",
+            "key,status,priority",
+        ])
+        .assert()
+        .success()
+        .stdout(
+            "PROJ-1  status=In Progress  priority=-\n\
+             PROJ-4  status=Open  priority=-\n\
+             shown 2 of 2\n",
+        );
+}
+
+/// A search answers without links, and a row of `links=none` would be a
+/// confident lie; the refusal names the command that has them.
+#[tokio::test]
+async fn links_are_refused_in_search_fields() {
+    let harness = Harness::new().await;
+
+    harness
+        .run(&["issue", "find", "-q", "PROJ", "--fields", "status,links"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("issue get <KEY> --fields links"));
+    assert!(
+        harness
+            .server
+            .received_requests()
+            .await
+            .expect("recorded")
+            .is_empty()
+    );
+}
+
+/// `count` prints a number, so it has no rows to choose fields for.
+#[tokio::test]
+async fn count_takes_no_fields() {
+    let harness = Harness::new().await;
+
+    harness
+        .run(&["issue", "count", "-q", "PROJ", "--fields", "status"])
+        .assert()
+        .code(2);
+}
+
+/// `Parent:` is not a Tracker filter, and the bare 422 says only that. The
+/// refusal points at `--parent`, with the key the filter was written for.
+#[tokio::test]
+async fn a_parent_filter_refusal_points_at_the_flag() {
+    let harness = Harness::new().await;
+    for endpoint in ["/v3/issues/_search", "/v3/issues/_count"] {
+        Mock::given(method("POST"))
+            .and(path(endpoint))
+            .respond_with(ResponseTemplate::new(422).set_body_json(serde_json::json!({
+                "errors": {},
+                "errorMessages": ["Фильтр parent не существует"],
+                "statusCode": 422
+            })))
+            .mount(&harness.server)
+            .await;
+    }
+
+    for verb in ["find", "count"] {
+        harness
+            .run(&["issue", verb, "--yql", "Parent: PROJ-1 AND Status: Open"])
+            .assert()
+            .code(5)
+            .stderr(predicate::str::contains("Фильтр parent не существует"))
+            .stderr(predicate::str::contains(
+                "Tracker has no Parent filter; use `ytcli issue find --parent PROJ-1`",
+            ));
+    }
+}
+
+/// A refusal that is not about the parent filter is reported as it came.
+#[tokio::test]
+async fn other_yql_refusals_get_no_parent_hint() {
+    let harness = Harness::new().await;
+    Mock::given(method("POST"))
+        .and(path("/v3/issues/_search"))
+        .respond_with(ResponseTemplate::new(422).set_body_json(serde_json::json!({
+            "errors": {},
+            "errorMessages": ["Фильтр nonsense не существует"],
+            "statusCode": 422
+        })))
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&["issue", "find", "--yql", "Nonsense: 1"])
+        .assert()
+        .code(5)
+        .stderr(predicate::str::contains("Parent").not());
+}

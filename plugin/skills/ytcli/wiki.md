@@ -66,6 +66,7 @@ ytcli wiki create users/ilubenets/notes --title "Notes" --from notes.md
 ytcli wiki update users/ilubenets/notes --from - < notes.md     # replaces the whole text
 ytcli wiki append users/ilubenets/notes --from entry.md --top
 ytcli wiki comment users/ilubenets/notes "Looks right." --reply-to 7001
+ytcli wiki comment users/ilubenets/notes --from review.md
 ytcli wiki upload users/ilubenets/notes diagram.png
 ytcli wiki download users/ilubenets/notes diagram.png -o ./tmp
 ytcli wiki clone users/ilubenets/notes users/ilubenets/notes-2027

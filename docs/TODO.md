@@ -105,6 +105,9 @@ meet is how the drift started.
   idempotently, and export Wiki source for edits.
 - 2.5.0 — search issue text before filing duplicates, and copy directional
   link relationships or use the `subtask-of` and `parent-of` shortcuts.
+- 2.6.0 — choose the fields of each `issue find` row, read comment bodies with
+  `--from`, narrow `dict list` to a queue, and say on a transport error what
+  failed and whether a write was sent; searches are retried like other reads.
 - [`kind:question`](https://github.com/ormeilu/yandex-tracker-cli/labels/kind%3Aquestion)
   — open design questions, filed so they are not re-litigated from scratch.
 

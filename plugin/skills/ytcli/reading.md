@@ -14,7 +14,9 @@ Five rungs, cheapest first. Take the lowest one that answers the question.
 
 `--fields` takes any field name, custom ones included, and returns them in the
 order you asked for. A field that is unknown or unset comes back as `-` rather
-than vanishing, so the columns never shift under you.
+than vanishing, so the columns never shift under you. `issue find` takes the
+same flag: one such line per issue, then the tally, so tallying a parent's
+subtasks by status and priority stays in text.
 
 `ytcli queue fields PROJ` lists what a queue actually has, custom keys included.
 Guessing a custom field name and getting `-` back is indistinguishable from the

@@ -188,7 +188,11 @@ pub enum WikiCommand {
         /// The page's slug, or its address.
         page: String,
         /// The comment; `-` reads it from stdin.
-        text: String,
+        #[arg(required_unless_present = "from")]
+        text: Option<String>,
+        /// Read the comment from a file instead, or `-` for stdin.
+        #[arg(long, value_name = "PATH", conflicts_with = "text")]
+        from: Option<String>,
         /// Reply to this comment, by its id.
         #[arg(long, value_name = "ID")]
         reply_to: Option<u64>,
@@ -568,9 +572,22 @@ pub async fn run(command: &WikiCommand, session: &Session) -> ExitCode {
         WikiCommand::Comment {
             page,
             text,
+            from,
             reply_to,
             quote,
-        } => comment(page, text, *reply_to, quote.as_deref(), session).await,
+        } => {
+            // clap keeps the argument and `--from` from arriving together.
+            let said = match (text.as_deref(), from.as_deref()) {
+                (_, Some(path)) => content(path),
+                (Some("-"), None) => content("-"),
+                (Some(text), None) => Ok(text.to_owned()),
+                (None, None) => Ok(String::new()),
+            };
+            match said {
+                Ok(said) => comment(page, &said, *reply_to, quote.as_deref(), session).await,
+                Err(code) => code,
+            }
+        }
         WikiCommand::DeleteComment { page, comment } => {
             delete_comment(page, *comment, session).await
         }
@@ -1328,11 +1345,11 @@ async fn restore(token: &str, session: &Session) -> ExitCode {
 
 /// Comment on a page, or reply to one of its comments.
 ///
-/// Like `issue comment`, the text is the argument, or stdin with `-`: a
-/// comment is short more often than a page is.
+/// Like `issue comment`, the text is the argument, or `--from` a file or
+/// stdin: a comment is short more often than a page is.
 async fn comment(
     page: &str,
-    text: &str,
+    said: &str,
     reply_to: Option<u64>,
     quote: Option<&str>,
     session: &Session,
@@ -1344,14 +1361,6 @@ async fn comment(
     let client = match session.client() {
         Ok(client) => client,
         Err(code) => return code,
-    };
-    let said = if text == "-" {
-        match content("-") {
-            Ok(text) => text,
-            Err(code) => return code,
-        }
-    } else {
-        text.to_owned()
     };
     if said.trim().is_empty() {
         return report(

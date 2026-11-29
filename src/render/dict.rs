@@ -18,10 +18,14 @@ use crate::render::table::{Column, render, tally};
 /// One dictionary, under a heading naming which.
 #[must_use]
 pub fn one(kind: Dictionary, entries: &[DictEntry], ctx: &Context) -> String {
+    titled(kind.label(), kind, entries, ctx)
+}
+
+fn titled(heading: &str, kind: Dictionary, entries: &[DictEntry], ctx: &Context) -> String {
     let paint = ctx.painter();
     let mut out = String::with_capacity(64 + entries.len() * 48);
 
-    let _ = writeln!(out, "{}", paint.paint(kind.label(), Palette::heading()));
+    let _ = writeln!(out, "{}", paint.paint(heading, Palette::heading()));
     out.push_str(&rows(kind, entries, ctx));
     let _ = writeln!(
         out,
@@ -46,6 +50,34 @@ pub fn many(sections: &[(Dictionary, Vec<DictEntry>)], ctx: &Context) -> String 
             out.push('\n');
         }
         out.push_str(&one(*kind, entries, ctx));
+    }
+    out
+}
+
+/// Several dictionaries as one queue sees them.
+///
+/// Each heading says which kind of list it is: narrowed to the queue, or the
+/// organisation's, because a priority list that looks queue-specific is how a
+/// write ends in a 422 about a value the caller was just shown.
+#[must_use]
+pub fn many_in_queue(
+    queue: &str,
+    sections: &[(Dictionary, Vec<DictEntry>)],
+    ctx: &Context,
+) -> String {
+    let mut out = String::new();
+    for (index, (kind, entries)) in sections.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let heading = match kind {
+            Dictionary::Types | Dictionary::Resolutions => format!("{} in {queue}", kind.label()),
+            Dictionary::Priorities => {
+                "priorities (organisation-wide; a queue may accept fewer)".to_owned()
+            }
+            Dictionary::Statuses => "statuses (organisation-wide)".to_owned(),
+        };
+        out.push_str(&titled(&heading, *kind, entries, ctx));
     }
     out
 }
