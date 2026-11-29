@@ -2,7 +2,7 @@
 
 ```bash
 just install     # tooling and git hooks
-just check       # fmt, clippy -D warnings, tests, cargo-deny
+just check       # fmt, clippy -D warnings, tests, cargo-deny, deslop-please
 just run issue get PROJ-1
 just snapshots   # review output-format changes
 just docs-serve  # this site, with live reload
@@ -89,6 +89,16 @@ binary code. Write to `anstream::stdout()`; logs go to stderr via `tracing`, so
 stdout stays pipeable.
 
 **Secrets never reach a file, an argument or stdout.**
+
+**Modules stay deep.** `just structure` runs
+[`deslop-please`](https://github.com/deterministic-machines/deslop-please), which
+reads rust-analyzer's index and flags module cycles, tangles, leaked fields,
+shallow modules, wide directories and long files. Debt that predates it is
+listed in `.deslop-please.allow`: a listed entry passes, a new one fails, in CI
+as locally. Fix a finding by deciding which layer a module sits at or which type
+owns the data, not by moving code until the name changes. When an entry is paid
+off, `just structure-baseline` rewrites the list, and its diff should only
+remove lines.
 
 ## Tests
 

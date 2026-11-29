@@ -13,7 +13,7 @@ default:
 
 # Install the development tooling and the git hooks
 install:
-    {{cargo}} install cargo-nextest cargo-llvm-cov cargo-deny cargo-insta --locked
+    {{cargo}} install cargo-nextest cargo-llvm-cov cargo-deny cargo-insta deslop-please --locked
     prek install
 
 # Create the local code-signing identity macOS needs (once per machine)
@@ -109,8 +109,8 @@ lock:
 
 # --- checks -------------------------------------------------------------------
 
-# Everything CI runs: format, lints, tests, dependency audit
-check: fmt-check lint test deny
+# Everything CI runs: format, lints, tests, dependency audit, module structure
+check: fmt-check lint test deny structure
 
 # rustfmt, no changes
 fmt-check:
@@ -156,6 +156,14 @@ snapshots:
 # Dependency advisories, licences, duplicates
 deny:
     {{cargo}} deny check
+
+# Module structure: deep modules, narrow interfaces. Listed debt passes, new errors fail
+structure:
+    deslop-please --lang rust --all-features --allow .deslop-please.allow
+
+# Rewrite the structure baseline after paying debt off; its diff should only remove lines
+structure-baseline:
+    deslop-please --lang rust --all-features --update-allow .deslop-please.allow
 
 # All prek hooks over the whole tree
 hooks:

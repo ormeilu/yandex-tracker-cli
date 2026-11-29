@@ -52,6 +52,21 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: EmbarkStudios/cargo-deny-action@v2
+  # Deep modules behind narrow interfaces. Debt that predates the lint is
+  # listed in .deslop-please.allow; a new error fails, a fixed one does not.
+  # One configuration, the one clippy and the tests build: all features.
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-analyzer, rust-src
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: deslop-please@0.2.0
+      - run: deslop-please --lang rust --all-features --allow .deslop-please.allow
   docs:
     runs-on: ubuntu-latest
     steps:
