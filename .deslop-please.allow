@@ -1,6 +1,2 @@
 # Existing architectural debt suppressed by `deslop-please --allow`.
 # Fixing an entry here never fails CI; new issues not listed here fail.
-shallow-module ytcli::render
-wide-directory src/cli/
-wide-directory src/render/
-long-file src/cli/wiki.rs
