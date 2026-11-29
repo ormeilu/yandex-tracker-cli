@@ -62,7 +62,7 @@ pub fn user(person: &Person, ctx: &Context) -> String {
         paint.paint(&person.login, Palette::key()),
         person.display
     );
-    let _ = writeln!(
+    let _ = write!(
         out,
         "{} {}   {} {}",
         label("email:"),
@@ -70,6 +70,15 @@ pub fn user(person: &Person, ctx: &Context) -> String {
         label("uid:"),
         person.uid,
     );
+    // The ids another service may want instead of Tracker's own, shown only
+    // when Tracker has them: the Wiki grants by the Yandex ID.
+    if let Some(id) = &person.passport_uid {
+        let _ = write!(out, "   {} {id}", label("yandex id:"));
+    }
+    if let Some(id) = &person.cloud_uid {
+        let _ = write!(out, "   {} {id}", label("cloud uid:"));
+    }
+    out.push('\n');
     let _ = writeln!(out, "{} {}", label("state:"), state(person));
 
     out

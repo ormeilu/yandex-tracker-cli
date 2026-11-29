@@ -47,7 +47,8 @@ For exact matching or a single field, use [Tracker's text query syntax](https://
 Use `ytcli issue find --parent PROJ-7` for sub-issues or `--epic PROJ-8` for
 issues in an epic. In raw YQL these are `"Parent Issue": "PROJ-7"` and
 `Epic: "PROJ-8"`, per [Tracker's query reference](https://yandex.ru/support/tracker/en/user/query-filter#filter-parameters).
-`Parent` is not the YQL field name.
+`Parent` is not the YQL field name: Tracker refuses it with a 422, and the
+refusal ytcli prints names the `--parent` call to use instead.
 
 ## Functions
 

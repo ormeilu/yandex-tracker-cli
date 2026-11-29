@@ -605,6 +605,8 @@ pub fn person(value: &Value) -> Option<Person> {
 
     Some(Person {
         uid: identifier(value.get("uid")).unwrap_or_default(),
+        passport_uid: identifier(value.get("passportUid")).filter(|id| !id.is_empty()),
+        cloud_uid: identifier(value.get("cloudUid")).filter(|id| !id.is_empty()),
         display,
         email: value
             .get("email")

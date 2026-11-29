@@ -233,6 +233,7 @@ const UNRUNNABLE: &[(&str, &str)] = &[
     ("auth remove", "rewrites the config of whoever runs it"),
     ("issue create", "a write"),
     ("queue create", "a write"),
+    ("queue grant", "a write"),
     ("project create", "a write"),
     ("project update", "a write"),
     ("project delete", "a write"),

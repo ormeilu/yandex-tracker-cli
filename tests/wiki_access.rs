@@ -181,7 +181,7 @@ async fn a_grant_must_say_whom() {
     nothing_was_sent(&harness).await;
 }
 
-/// A dry run does not even ask Tracker for the uid.
+/// A dry run does not even ask Tracker for the id.
 #[tokio::test]
 async fn a_dry_run_grant_sends_nothing() {
     let harness = Harness::new().await;
@@ -199,7 +199,7 @@ async fn a_dry_run_grant_sends_nothing() {
         ])
         .assert()
         .success()
-        .stderr(predicate::str::contains("uid of anna, from Tracker"));
+        .stderr(predicate::str::contains("Yandex ID of anna, from Tracker"));
     nothing_was_sent(&harness).await;
 }
 
@@ -273,7 +273,8 @@ async fn revoking_all_needs_yes_and_one_does_not() {
 }
 
 /// `USER_NOT_FOUND` on a grant is about the caller's rights or the kind of
-/// uid, not about the user: the message says so, and names the Wiki.
+/// id, not about the user: the message says so, and names the Wiki. An id
+/// passed by hand is suspected of being the wrong kind first.
 #[tokio::test]
 async fn a_grant_the_wiki_calls_user_not_found_gets_advice() {
     let harness = Harness::new().await;
@@ -300,11 +301,12 @@ async fn a_grant_the_wiki_calls_user_not_found_gets_advice() {
         .assert()
         .code(5)
         .stderr(
-            predicate::str::contains("the Wiki did not accept this identity")
+            predicate::str::contains("the Wiki did not accept uid 8000000000000000")
+                .and(predicate::str::contains("It wants the Yandex ID"))
+                .and(predicate::str::contains("--user LOGIN"))
                 .and(predicate::str::contains(
                     "ytcli wiki access users/ilubenets/runbook",
                 ))
-                .and(predicate::str::contains("--cloud-uid"))
                 .and(predicate::str::contains("Tracker rejected").not()),
         );
 
@@ -322,8 +324,149 @@ async fn a_grant_the_wiki_calls_user_not_found_gets_advice() {
         .code(5)
         .stderr(
             predicate::str::contains("USER_NOT_FOUND")
+                .and(predicate::str::contains("cloud uid ajeabc"))
                 .and(predicate::str::contains("--cloud-uid").not()),
         );
+}
+
+/// A person whose Yandex ID differs from Tracker's uid, as in a Yandex 360
+/// organisation.
+async fn anna_in_yandex_360(harness: &Harness) {
+    Mock::given(method("GET"))
+        .and(path("/v3/users/anna"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "login": "anna",
+            "uid": 8_000_000_000_000_123_u64,
+            "trackerUid": 8_000_000_000_000_123_u64,
+            "passportUid": 1_130_000_012_345_678_u64,
+            "display": "Anna"
+        })))
+        .mount(&harness.server)
+        .await;
+}
+
+fn user_not_found() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(serde_json::json!({
+        "error_code": "USER_NOT_FOUND",
+        "debug_message": "User with such identity does not exist"
+    }))
+}
+
+async fn grant_requests(harness: &Harness) -> Vec<serde_json::Value> {
+    harness
+        .server
+        .received_requests()
+        .await
+        .expect("recorded")
+        .iter()
+        .filter(|request| request.method.as_str() == "POST")
+        .map(|request| serde_json::from_slice(&request.body).expect("json body"))
+        .collect()
+}
+
+/// The Wiki's `uid` is the Yandex ID, so a login is granted by Tracker's
+/// `passportUid`, not by Tracker's own `uid`, and one request does it.
+#[tokio::test]
+async fn a_login_is_granted_by_its_yandex_id() {
+    let harness = Harness::new().await;
+    page_is_4521(&harness).await;
+    anna_in_yandex_360(&harness).await;
+    Mock::given(method("POST"))
+        .and(path("/v1/pages/4521/access"))
+        .and(body_json(serde_json::json!({
+            "role": "editor", "user": {"uid": "1130000012345678"}
+        })))
+        .respond_with(granted("a9", "editor"))
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&[
+            "wiki",
+            "grant",
+            "users/ilubenets/runbook",
+            "--role",
+            "editor",
+            "--user",
+            "anna",
+        ])
+        .assert()
+        .success()
+        .stdout("granted editor on users/ilubenets/runbook to anna (access a9)\n");
+    assert_eq!(grant_requests(&harness).await.len(), 1);
+}
+
+/// A refused id granted nothing, so the next one Tracker has is tried.
+#[tokio::test]
+async fn a_refused_yandex_id_falls_back_to_the_tracker_uid() {
+    let harness = Harness::new().await;
+    page_is_4521(&harness).await;
+    anna_in_yandex_360(&harness).await;
+    Mock::given(method("POST"))
+        .and(path("/v1/pages/4521/access"))
+        .and(body_json(serde_json::json!({
+            "role": "editor", "user": {"uid": "1130000012345678"}
+        })))
+        .respond_with(user_not_found())
+        .mount(&harness.server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/pages/4521/access"))
+        .and(body_json(serde_json::json!({
+            "role": "editor", "user": {"uid": "8000000000000123"}
+        })))
+        .respond_with(granted("a9", "editor"))
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&[
+            "wiki",
+            "grant",
+            "users/ilubenets/runbook",
+            "--role",
+            "editor",
+            "--user",
+            "anna",
+        ])
+        .assert()
+        .success();
+    assert_eq!(grant_requests(&harness).await.len(), 2);
+}
+
+/// Only once every id is refused does the message turn to the caller's
+/// rights, and it lists what was tried.
+#[tokio::test]
+async fn every_id_refused_turns_to_the_callers_rights() {
+    let harness = Harness::new().await;
+    page_is_4521(&harness).await;
+    anna_in_yandex_360(&harness).await;
+    Mock::given(method("POST"))
+        .and(path("/v1/pages/4521/access"))
+        .respond_with(user_not_found())
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&[
+            "wiki",
+            "grant",
+            "users/ilubenets/runbook",
+            "--role",
+            "editor",
+            "--user",
+            "anna",
+        ])
+        .assert()
+        .code(5)
+        .stderr(predicate::str::contains(
+            "under any id Tracker has for them (Yandex ID 1130000012345678, Tracker uid \
+             8000000000000123)",
+        ))
+        .stderr(predicate::str::contains(
+            "likely not allowed to manage access",
+        ));
+    assert_eq!(grant_requests(&harness).await.len(), 2);
 }
 
 /// Any other refusal from the Wiki is named as the Wiki's, not Tracker's.

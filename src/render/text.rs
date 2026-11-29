@@ -809,6 +809,26 @@ pub fn issue_page(page: &Page<Issue>, ctx: &Context) -> String {
     out
 }
 
+/// Render a page of issues with the fields a caller picked.
+///
+/// Each row is the line `issue get --fields` prints for one issue, so a flag
+/// learnt on one command works on the other, and the tally still closes the
+/// list: a page of selected fields is just as truncatable as a full one.
+#[must_use]
+pub fn issue_page_selected(page: &Page<Issue>, fields: &[String], ctx: &Context) -> String {
+    let mut out = String::with_capacity(64 + page.items.len() * (16 + fields.len() * 24));
+    for issue in &page.items {
+        out.push_str(&issue_selected(issue, fields));
+    }
+    out.push_str(&crate::render::table::tally(
+        page.items.len(),
+        page.total,
+        page.has_more().then_some(page.page + 1),
+        ctx,
+    ));
+    out
+}
+
 /// Colour a status by what it means, not by the words it is shown in.
 ///
 /// This takes the key, not the display name. A queue may invent statuses, and
@@ -1172,6 +1192,23 @@ mod tests {
             issue_selected(&sample(), &fields),
             "PROJ-1  nonsense=-  status=In Progress\n"
         );
+    }
+
+    /// The rows of `find --fields` are the lines `get --fields` prints, and the
+    /// tally still says whether the page is the whole answer.
+    #[test]
+    fn a_page_of_selected_fields_keeps_rows_and_tally() {
+        let mut second = sample();
+        second.key = "PROJ-2".to_owned();
+        second.priority = None;
+        let page = Page {
+            items: vec![sample(), second],
+            page: 1,
+            per_page: 2,
+            total: Some(5),
+        };
+        let fields = vec!["status".to_owned(), "priority".to_owned()];
+        insta::assert_snapshot!(issue_page_selected(&page, &fields, &ctx()));
     }
 
     #[test]

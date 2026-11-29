@@ -2,6 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+use predicates::prelude::*;
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -167,4 +168,39 @@ async fn an_unknown_login_exits_four() {
         .await;
 
     harness.run(&["user", "get", "me"]).assert().code(4);
+}
+
+/// The Wiki grants by the Yandex ID, so `user get` shows it beside Tracker's
+/// uid when Tracker has one, and JSON carries both.
+#[tokio::test]
+async fn a_person_shows_the_yandex_id_beside_the_tracker_uid() {
+    let harness = Harness::new().await;
+    Mock::given(method("GET"))
+        .and(path("/v3/users/anna"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "login": "anna",
+            "uid": 8_000_000_000_000_123_u64,
+            "passportUid": 1_130_000_012_345_678_u64,
+            "cloudUid": "",
+            "display": "Anna",
+            "email": "anna@example.com"
+        })))
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&["user", "get", "anna"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "email: anna@example.com   uid: 8000000000000123   yandex id: 1130000012345678\n",
+        ));
+
+    let output = harness
+        .run(&["user", "get", "anna", "--format", "json"])
+        .assert()
+        .success();
+    let person: serde_json::Value = serde_json::from_slice(&output.get_output().stdout).unwrap();
+    assert_eq!(person["passport_uid"], "1130000012345678");
+    assert!(person.get("cloud_uid").is_none(), "{person}");
 }

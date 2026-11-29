@@ -1,6 +1,7 @@
-//! Queue commands. Reads, and one write: creating a queue.
+//! Queue commands. Reads, and three writes: creating a queue, and granting
+//! and revoking rights in one.
 
-use clap::Subcommand;
+use clap::{Args, Subcommand, ValueEnum};
 
 use crate::cli::{Session, emit, report};
 use crate::exit::ExitCode;
@@ -57,6 +58,12 @@ pub enum QueueCommand {
         /// Queue key, e.g. PROJ.
         key: String,
     },
+    /// Give people or groups rights in this queue.
+    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_GRANT))]
+    Grant(RightsChange),
+    /// Take rights in this queue away from people or groups.
+    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_REVOKE))]
+    Revoke(RightsChange),
     /// List the fields this queue defines itself.
     #[command(name = "local-fields", long_about = crate::cli::help::md(crate::cli::help::QUEUE_LOCAL_FIELDS))]
     LocalFields {
@@ -69,6 +76,43 @@ pub enum QueueCommand {
         /// Queue key, e.g. PROJ.
         key: String,
     },
+}
+
+/// Who gains or loses which rights in a queue.
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("who").required(true).multiple(true)))]
+pub struct RightsChange {
+    /// Queue key, e.g. PROJ.
+    key: String,
+    /// A login, or `me`; repeat for several people.
+    #[arg(long = "user", value_name = "LOGIN", group = "who")]
+    users: Vec<String>,
+    /// A group id, as `queue access --format json` shows it; repeat for several.
+    #[arg(long = "group", value_name = "ID", group = "who")]
+    groups: Vec<String>,
+    /// The rights, comma-separated: create, write, read, grant.
+    #[arg(long, value_enum, value_delimiter = ',', required = true)]
+    access: Vec<Right>,
+}
+
+/// A right in a queue, as Tracker's permissions endpoint names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Right {
+    Create,
+    Write,
+    Read,
+    Grant,
+}
+
+impl Right {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Write => "write",
+            Self::Read => "read",
+            Self::Grant => "grant",
+        }
+    }
 }
 
 pub async fn run(command: &QueueCommand, session: &Session) -> ExitCode {
@@ -129,6 +173,8 @@ pub async fn run(command: &QueueCommand, session: &Session) -> ExitCode {
                 report(&error, code)
             }
         },
+        QueueCommand::Grant(change) => change_rights(&client, change, true, session).await,
+        QueueCommand::Revoke(change) => change_rights(&client, change, false, session).await,
         QueueCommand::Automation { key } => match client.queue_automation(key).await {
             Ok(automation) => render_one(&automation, session, |automation| {
                 queue::automation(key, automation, &session.render)
@@ -277,6 +323,99 @@ async fn create(
                 }
                 Err(error) => report(&error, ExitCode::Failure),
             }
+        }
+        Err(error) => {
+            let code = error.exit_code();
+            report(&error, code)
+        }
+    }
+}
+
+/// Add holders to, or remove them from, the rights a queue grants.
+///
+/// One request whatever the number of people and rights: the endpoint takes
+/// `add` and `remove` per right, which changes only who is named and leaves
+/// everyone else's rights as they were.
+async fn change_rights(
+    client: &crate::api::Client,
+    change: &RightsChange,
+    grant: bool,
+    session: &Session,
+) -> ExitCode {
+    let key = change.key.as_str();
+    let mut me = crate::cli::write::Me::new(client, vec![key.to_owned()]);
+    let mut users = Vec::with_capacity(change.users.len());
+    for user in &change.users {
+        match me.person(user).await {
+            Ok(login) => users.push(login),
+            Err(code) => return code,
+        }
+    }
+    // Tracker's examples send group ids as numbers; a non-numeric one goes as
+    // written and is Tracker's to judge.
+    let groups: Vec<serde_json::Value> = change
+        .groups
+        .iter()
+        .map(|id| {
+            id.parse::<u64>()
+                .map_or_else(|_| serde_json::json!(id), serde_json::Value::from)
+        })
+        .collect();
+
+    let verb = if grant { "add" } else { "remove" };
+    let mut rights: Vec<Right> = Vec::with_capacity(change.access.len());
+    for right in &change.access {
+        if !rights.contains(right) {
+            rights.push(*right);
+        }
+    }
+    let mut body = serde_json::Map::new();
+    for right in &rights {
+        let mut holders = serde_json::Map::new();
+        if !users.is_empty() {
+            holders.insert("users".to_owned(), serde_json::json!({ verb: users }));
+        }
+        if !groups.is_empty() {
+            holders.insert("groups".to_owned(), serde_json::json!({ verb: groups }));
+        }
+        body.insert(right.key().to_owned(), serde_json::Value::Object(holders));
+    }
+    let body = serde_json::Value::Object(body);
+
+    let names: Vec<String> = users
+        .iter()
+        .cloned()
+        .chain(change.groups.iter().map(|id| format!("group {id}")))
+        .collect();
+    let listed = rights
+        .iter()
+        .map(|right| right.key())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let summary = if grant {
+        format!("granted {listed} in {key} to {}", names.join(", "))
+    } else {
+        format!("revoked {listed} in {key} from {}", names.join(", "))
+    };
+    let action = if grant {
+        format!("grant {listed} in queue {key} to {}", names.join(", "))
+    } else {
+        format!("revoke {listed} in queue {key} from {}", names.join(", "))
+    };
+    let intent = crate::cli::write::Intent {
+        action: &action,
+        targets: &[],
+        body: &body,
+        always_confirm: false,
+    };
+    if let crate::cli::write::Gate::Stop(code) = crate::cli::write::check(&intent, session) {
+        return code;
+    }
+
+    match client.update_queue_permissions(key, &body).await {
+        Ok(()) => {
+            emit(&format!("{summary}\n"));
+            ExitCode::Success
         }
         Err(error) => {
             let code = error.exit_code();

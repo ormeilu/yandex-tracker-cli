@@ -128,6 +128,7 @@ ytcli issue find -q PROJ -a me -s open
 ytcli issue find --tags QA --limit 50
 ytcli issue find -q PROJ --text MTU --text ICMP --type bug
 ytcli issue find --parent PROJ-7
+ytcli issue find --parent PROJ-7 --fields status,priority,assignee
 ytcli issue find --epic PROJ-8
 ytcli issue find --yql 'Queue: PROJ AND Updated: >now()-7d'
 ytcli issue find -q PROJ --all --max 500
@@ -139,6 +140,10 @@ Run `count` first if you only need to know whether anything matches.
 
 Use `--text` to look for duplicates before creating an issue. Tracker searches
 summary, description and comments; repeat `--text` to match any of the terms.
+
+`--fields` picks what each row shows, with the names `issue get --fields` takes,
+custom keys included: one `KEY  field=value` line per issue, then the tally.
+It shapes text output only; JSON keeps the whole issue.
 
 `--yql` is the full Yandex Query Language filter and conflicts with the flag
 filters on purpose: combining them would either drop half of what was asked for
@@ -153,7 +158,8 @@ worst a hostile filter achieves is reading issues that were already readable.
 `!` negates, `1..5` is a range, `empty()` `notEmpty()` `me()` `unresolved()`
 `today()` `week()` are functions, and `\"Sort By\"` takes `ASC`/`DESC`. A filter
 name Tracker does not know is a 422 naming it. Note that a filter name is not a
-field key: `\"Story Points\"` filters what `--set storyPoints=3` writes.
+field key: `\"Story Points\"` filters what `--set storyPoints=3` writes, and the
+parent filter is `\"Parent Issue\"`, not `Parent` (or use `--parent`).
 
 The last line is `shown N of M`, plus `next: --page K` when more exist. A short
 page is not evidence of a complete result set. `--all` walks every page and
@@ -423,10 +429,17 @@ Add a comment.
 
 ```
 ytcli issue comment PROJ-1 \"text\"
+ytcli issue comment PROJ-1 --from body.md
+cat body.md | ytcli issue comment PROJ-1 -
 ```
-  cat body.md | ytcli issue comment PROJ-1 -
 
-`-` reads the body from stdin, which is how you avoid quoting a long message.
+`--from` reads the body from a file, the same flag the Wiki page commands take,
+and `--from -` or a bare `-` reads stdin. Either is how you avoid quoting a long
+message.
+
+After a transport error, read the end of the message before retrying: a request
+that never connected is safe to repeat, and one that got no answer may already
+have posted the comment, which `ytcli issue comments PROJ-1` shows.
 
 What you write is visible to everyone in the organisation and is not reliably
 deletable. Do not put credentials or personal data in it.";
@@ -553,15 +566,15 @@ Replace the text of a comment.
 
 ```
 ytcli issue comment edit PROJ-1 987654 \"the corrected text\"
-ytcli issue comment edit PROJ-1 987654 -
+ytcli issue comment edit PROJ-1 987654 --from body.md
 ```
 
 The id comes from `ytcli issue comments`. This is a replacement, not an
 addition: the whole body is what you pass, and the previous wording is gone —
 Tracker keeps no history of it and shows the comment as edited.
 
-`-` reads the body from stdin, which is how a body with newlines in it gets
-there.";
+`--from` reads the body from a file, and `-` (or `--from -`) from stdin, which
+is how a body with newlines in it gets there.";
 
 pub const COMMENT_DELETE: &str = "\
 Remove a comment.
@@ -898,6 +911,36 @@ The issue ratio costs two counts — the sprint's issues, and those still withou
 a resolution — so `--no-issues` is there for a caller who only wanted the dates.
 A sprint whose issues cannot be counted still prints: the dates were read, and
 losing them to report a failed count would answer less than was already known.";
+
+pub const QUEUE_GRANT: &str = "\
+Give people or groups rights in a queue.
+
+```
+ytcli queue grant PROJ --user anna --user ivan --access create,write
+ytcli queue grant PROJ --user anna --access read
+ytcli queue grant PROJ --group 42 --access read --dry-run
+```
+
+Rights are create, write, read and grant (queue settings). The change adds the
+people named and leaves everyone else's rights as they were; `queue access`
+shows the result.
+
+The queue team is not access: someone on the team and in no right cannot see
+the queue, which `queue access` points out. A person whose Tracker licence is
+read-only gains nothing from write. The profile and organisation are announced
+first, and `--dry-run` sends nothing.";
+
+pub const QUEUE_REVOKE: &str = "\
+Take rights in a queue away from people or groups.
+
+```
+ytcli queue revoke PROJ --user anna --access write
+ytcli queue revoke PROJ --user anna --access create,write,read
+```
+
+Removes only the people and rights named. A right someone holds through a role
+(assignee, author, follower) or a group is not theirs to lose this way, so
+check `queue access` afterwards. Announced first; `--dry-run` sends nothing.";
 
 pub const QUEUE_LOCAL_FIELDS: &str = "\
 List the fields this queue defines itself.
@@ -1413,11 +1456,11 @@ Comment on a Yandex Wiki page, or reply to a comment.
 
 ```
 ytcli wiki comment users/ilubenets/runbook \"Step 2 needs the canary first.\"
-ytcli wiki comment users/ilubenets/runbook - --reply-to 7001 < reply.md
+ytcli wiki comment users/ilubenets/runbook --from reply.md --reply-to 7001
 ytcli wiki comment users/ilubenets/runbook \"Out of date\" --quote \"Watch the pipeline.\"
 ```
 
-The text is the argument, or stdin with `-`. `--reply-to` answers a comment by
+The text is the argument, or `--from` a file; `-` either way reads stdin. `--reply-to` answers a comment by
 its id, as `wiki comments` shows it. `--quote` anchors the comment to a passage
 of the page. The Wiki has no way to edit, resolve or react to a comment, so
 none is offered. The profile and organisation are announced first, and
@@ -1454,8 +1497,12 @@ ytcli wiki grant users/ilubenets/runbook --role reader --group dir:42 --no-inher
 ```
 
 Roles are reader, editor, extra_editor (editor plus managing access) and
-author. The Wiki takes a uid, so a `--user` login is looked up in Tracker.
-`--uid`, `--cloud-uid` and `--group SOURCE:ID` name someone directly.
+author. The Wiki takes an id, so a `--user` login is looked up in Tracker and
+granted by its Yandex ID (`passportUid`), then its cloud uid, then Tracker's own
+uid, each tried only when the Wiki answers `USER_NOT_FOUND` to the one before.
+In a Yandex 360 organisation Tracker's uid is not the Wiki's, so `--uid` takes
+the Yandex ID, which `user get` shows as `yandex id`. `--cloud-uid` and
+`--group SOURCE:ID` name someone directly.
 
 The Wiki refuses a change that would lock you out of the page yourself,
 unless `--allow-selflock` says otherwise. The profile and organisation are
@@ -1724,6 +1771,7 @@ List the values an issue can take.
 ytcli dict list
 ytcli dict list --kind priorities
 ytcli dict list --kind statuses
+ytcli dict list -q PROJ
 ```
 
 All four dictionaries by default — types, priorities, statuses, resolutions —
@@ -1734,8 +1782,11 @@ and four small lists in one answer cost less than four commands.
 language, so a Russian organisation answers `Ошибка` where the key is `bug`, and
 only the key is stable enough to put in a script.
 
-These are organisation-wide. A queue narrows them, and `queue get` says which
-type and priority its issues start with.";
+These are organisation-wide. `-q PROJ` narrows types and resolutions to the ones
+the queue is configured with. Tracker does not say which priorities a queue
+accepts, so the priority list stays the organisation's and its heading says so:
+a queue may refuse some of them, and `queue get` names the one its issues start
+with.";
 
 pub const USER_LIST: &str = "\
 List the people in the organisation.

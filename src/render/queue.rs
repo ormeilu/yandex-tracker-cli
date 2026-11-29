@@ -539,6 +539,28 @@ pub fn access(queue: &str, access: &QueueAccess, ctx: &Context) -> String {
     out.push_str(&permissions_section(queue, access, ctx));
     out.push('\n');
     out.push_str(&access_section(queue, access, ctx));
+
+    // Being on the team looks like being let in, and is not: the access page
+    // itself calls the team role "does not affect access".
+    if !access.team_without_access.is_empty() {
+        let names: Vec<&str> = access
+            .team_without_access
+            .iter()
+            .map(|member| member.display.as_str())
+            .collect();
+        let _ = writeln!(
+            out,
+            "{}",
+            ctx.painter().paint(
+                &format!(
+                    "on the team with no access: {} (the team grants nothing; \
+                     `ytcli queue grant {queue} --user LOGIN --access create,write`)",
+                    names.join(", ")
+                ),
+                Palette::warn()
+            )
+        );
+    }
     out
 }
 

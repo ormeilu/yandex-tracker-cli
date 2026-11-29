@@ -58,7 +58,7 @@ ytcli issue comment PROJ-1 "text"
 ytcli issue create -q PROJ -s "title" --set type=bug --assignee me   # one request; me = your login
 ytcli issue update PROJ-1 --set storyPoints=3 --assignee login
 ytcli issue transition PROJ-1                  # no id: lists what is available
-ytcli dict list                                # the values a write may use
+ytcli dict list -q PROJ                        # values a write may use in PROJ
 ytcli user find ivan                           # the login to assign work to
 ```
 

@@ -1,0 +1,7 @@
+---
+source: src/render/text.rs
+expression: "issue_page_selected(&page, &fields, &ctx())"
+---
+PROJ-1  status=In Progress  priority=Critical
+PROJ-2  status=In Progress  priority=-
+shown 2 of 5 — next: --page 2

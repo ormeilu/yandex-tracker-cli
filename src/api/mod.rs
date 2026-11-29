@@ -17,7 +17,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderName, HeaderValue,
 
 use serde_json::Value;
 
-use crate::api::error::ApiError;
+use crate::api::error::{ApiError, Effect, InFlight};
 use crate::api::models::{
     Attachment, Change, ChecklistItem, Comment, DictEntry, Entity, Issue, Link, Page, Person,
     RemoteLink, User, Worklog,
@@ -80,6 +80,8 @@ pub struct Client {
     base_url: String,
     wiki_url: String,
     retries: usize,
+    /// Kept to say what a timeout was measured against.
+    timeout: Duration,
     /// Which organisation this client talks to.
     ///
     /// The headers carry it already, but nothing can read them back, and one
@@ -118,6 +120,7 @@ impl Client {
             base_url: config.base_url.trim_end_matches('/').to_owned(),
             wiki_url: config.wiki_url.trim_end_matches('/').to_owned(),
             retries: config.retries,
+            timeout: config.timeout,
             org: config.org_id.clone(),
         })
     }
@@ -211,7 +214,7 @@ impl Client {
     ) -> Result<Page<Issue>, ApiError> {
         let path = format!("/v3/issues/_search?page={page}&perPage={per_page}");
         let body = serde_json::json!({ "query": query });
-        let (value, headers) = self.post_value(&path, &body, "issues").await?;
+        let (value, headers) = self.query_value(&path, &body, "issues").await?;
 
         let items = value
             .as_array()
@@ -233,7 +236,7 @@ impl Client {
     pub async fn count(&self, query: &str) -> Result<u64, ApiError> {
         let body = serde_json::json!({ "query": query });
         let (value, _) = self
-            .post_value("/v3/issues/_count", &body, "issues")
+            .query_value("/v3/issues/_count", &body, "issues")
             .await?;
 
         value
@@ -561,7 +564,7 @@ impl Client {
         }
 
         let (value, _) = self
-            .post_value(&path, &Value::Object(body), &format!("{kind}s"))
+            .query_value(&path, &Value::Object(body), &format!("{kind}s"))
             .await?;
 
         let items = value
@@ -598,7 +601,7 @@ impl Client {
             );
             let body = serde_json::json!({ "filter": { "parentEntity": parent } });
             let (value, _) = self
-                .post_value(&path, &body, &format!("{kind}s in {parent}"))
+                .query_value(&path, &body, &format!("{kind}s in {parent}"))
                 .await?;
 
             if let Some(entries) = value.get("values").and_then(Value::as_array) {
@@ -689,8 +692,14 @@ impl Client {
         let form = reqwest::multipart::Form::new().part("file", part);
 
         let url = format!("{}/v3/issues/{key}/attachments/", self.base_url);
-        let response = self.http.post(&url).multipart(form).send().await?;
-        let text = classify(response, &format!("issue {key}")).await?;
+        let text = async {
+            let response = self.http.post(&url).multipart(form).send().await?;
+            classify(response, &format!("issue {key}")).await
+        }
+        .await
+        .map_err(|error| {
+            error.in_flight(self.in_flight(reqwest::Method::POST, &url, Effect::Write))
+        })?;
 
         let value: Value = serde_json::from_str(&text).map_err(ApiError::Decode)?;
         parse::attachment(&value)
@@ -1025,12 +1034,76 @@ impl Client {
             Err(_) => None,
         };
 
+        let team_without_access = if unreadable.is_empty() {
+            self.team_without_access(key, &permissions, &access).await
+        } else {
+            Vec::new()
+        };
+
         Ok(QueueAccess {
             permissions,
             access,
             you,
+            team_without_access,
             unreadable,
         })
+    }
+
+    /// Members of the queue's team who hold no right in it.
+    ///
+    /// The team is a list of people, not a permission: Tracker's own access
+    /// page calls the role "does not affect access". Someone added to the team
+    /// and to nothing else cannot see the queue, and nothing says so.
+    ///
+    /// Left empty when a group holds a right: the resolved list may or may not
+    /// spell a group's members out, and a false "has no access" is worse than
+    /// saying nothing.
+    async fn team_without_access(
+        &self,
+        key: &str,
+        permissions: &[Permission],
+        access: &[Permission],
+    ) -> Vec<Holder> {
+        if permissions
+            .iter()
+            .chain(access)
+            .any(|entry| !entry.groups.is_empty())
+        {
+            return Vec::new();
+        }
+        let Ok(queue) = self
+            .get_value(
+                &format!("/v3/queues/{key}?expand=team"),
+                &format!("team of queue {key}"),
+            )
+            .await
+        else {
+            return Vec::new();
+        };
+        queue
+            .get("teamUsers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Holder::parse)
+            .filter(|member| {
+                !access
+                    .iter()
+                    .any(|entry| entry.users.iter().any(|holder| holder.id == member.id))
+            })
+            .collect()
+    }
+
+    /// `PATCH /v3/queues/{key}/permissions` — add or remove holders of rights.
+    pub async fn update_queue_permissions(&self, key: &str, body: &Value) -> Result<(), ApiError> {
+        self.send_value(
+            reqwest::Method::PATCH,
+            &format!("/v3/queues/{key}/permissions"),
+            Some(body),
+            &format!("permissions of queue {key}"),
+        )
+        .await?;
+        Ok(())
     }
 
     /// `POST /v3/bulkchange/_update` — change many issues in one request.
@@ -1542,6 +1615,21 @@ impl Client {
             .await
     }
 
+    /// A POST that only reads, such as a search or a count.
+    ///
+    /// Tracker searches by POST, and a search that fails in transit must not be
+    /// reported as a write that may have landed.
+    async fn query_value(
+        &self,
+        path: &str,
+        body: &Value,
+        what: &str,
+    ) -> Result<(Value, reqwest::header::HeaderMap), ApiError> {
+        let url = format!("{}{path}", self.base_url);
+        self.send_as(reqwest::Method::POST, &url, Some(body), what, Effect::Read)
+            .await
+    }
+
     async fn send_value(
         &self,
         method: reqwest::Method,
@@ -1561,6 +1649,38 @@ impl Client {
         body: Option<&Value>,
         what: &str,
     ) -> Result<(Value, reqwest::header::HeaderMap), ApiError> {
+        let effect = if method == reqwest::Method::GET {
+            Effect::Read
+        } else {
+            Effect::Write
+        };
+        self.send_as(method, url, body, what, effect).await
+    }
+
+    /// What a transport failure on this request should say about it.
+    fn in_flight(&self, method: reqwest::Method, url: &str, effect: Effect) -> InFlight {
+        // Both hosts can be the same stub in tests; Tracker is the default.
+        let service = if url.starts_with(&self.wiki_url) && !url.starts_with(&self.base_url) {
+            "the Wiki"
+        } else {
+            "Tracker"
+        };
+        InFlight {
+            method,
+            effect,
+            service,
+            timeout: self.timeout,
+        }
+    }
+
+    async fn send_as(
+        &self,
+        method: reqwest::Method,
+        url: &str,
+        body: Option<&Value>,
+        what: &str,
+        effect: Effect,
+    ) -> Result<(Value, reqwest::header::HeaderMap), ApiError> {
         let send = || async {
             let mut request = self.http.request(method.clone(), url);
             if let Some(body) = body {
@@ -1572,19 +1692,21 @@ impl Client {
             Ok((text, headers))
         };
 
-        // Only idempotent work is retried. Re-sending a create after a timeout
-        // would risk a duplicate issue, which is worse than a clear failure.
-        let (text, headers) = if method == reqwest::Method::GET {
+        // Only reads are retried, searches included. Re-sending a create after
+        // a timeout would risk a duplicate issue, which is worse than a clear
+        // failure.
+        let (text, headers) = if effect == Effect::Read {
             send.retry(
                 ExponentialBuilder::default()
                     .with_max_times(self.retries)
                     .with_jitter(),
             )
             .when(is_retryable)
-            .await?
+            .await
         } else {
-            send().await?
-        };
+            send().await
+        }
+        .map_err(|error| error.in_flight(self.in_flight(method.clone(), url, effect)))?;
 
         // A successful write may answer with an empty body.
         let value = if text.trim().is_empty() {
@@ -2327,6 +2449,8 @@ pub struct QueueAccess {
     /// The id of the user the token belongs to, when it could be read. What
     /// makes "who is allowed" into "am I allowed".
     pub you: Option<String>,
+    /// Team members who hold no right: the team grants nothing by itself.
+    pub team_without_access: Vec<Holder>,
     pub unreadable: Vec<Unreadable>,
 }
 
@@ -2722,7 +2846,7 @@ fn wiki_explains(body: &str) -> bool {
 fn is_retryable(error: &ApiError) -> bool {
     match error {
         ApiError::RateLimited => true,
-        ApiError::Transport(err) => err.is_timeout() || err.is_connect(),
+        ApiError::Transport { source, .. } => source.is_timeout() || source.is_connect(),
         ApiError::Rejected { status, .. } | ApiError::WikiRejected { status, .. } => {
             status.is_server_error()
         }

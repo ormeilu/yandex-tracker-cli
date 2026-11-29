@@ -52,7 +52,7 @@ ytcli issue update PROJ-1 --set storyPoints=3 --assignee login
 ytcli issue update PROJ-1 --assignee me --set 'followers=["me","ivan"]'   # me = your login
 ytcli issue update PROJ-1 --set 'summary:="3"'    # JSON outright, no guessing
 ytcli issue update PROJ-1 PROJ-2 --set storyPoints=3 --yes   # one request, not two
-ytcli issue comment PROJ-1 "text"          # or `-` to read the body from stdin
+ytcli issue comment PROJ-1 "text"          # or --from body.md; `-` reads stdin
 ytcli issue comment edit PROJ-1 ID "text"  # replaces the body; delete also exists
 ytcli issue transition PROJ-1              # no id: lists what is available
 ytcli issue transition PROJ-1 close -r fixed       # closing usually needs one
@@ -132,6 +132,7 @@ ytcli project create -s "Storage rework"   # also on portfolio and goal
 ytcli project update 655… --lead ilubenets
 ytcli project delete 655… --yes
 ytcli queue create -k OPS -n Operations --like PROJ --yes
+ytcli queue grant PROJ --user anna --access create,write   # revoke: same flags
 ```
 
 `update` and `delete` read the entity first: `update` quotes the version it
@@ -144,11 +145,19 @@ does: a project holds no issues of its own.
 deletes a queue by hiding it, and the key stays spent. `--like` copies the issue
 types, workflows and defaults from a queue that already works.
 
+`queue grant` and `queue revoke` add or remove only the people and groups named.
+The queue team is not access: someone on it and in no right cannot see the
+queue, and `queue access` says so.
+
 Values in `--set` are read as JSON when they parse as JSON, and as strings
 otherwise. `--set storyPoints=3` sends a number, `--set summary=3` would too —
 quote it as `--set 'summary="3"'` if you mean the string. `issue create` takes
 `--set` too, so set type, priority and epic there rather than in a second
 `update`.
+
+Take the values from `ytcli dict list -q PROJ`: types and resolutions there are
+the queue's own. Priorities are the organisation's list, and a queue may refuse
+some of them; the one `ytcli queue get PROJ` names as its default is safe.
 
 `me` is your login wherever a person goes: `--assignee me`, and `--set` on any
 field whose type holds people (followers, qaEngineer, custom user fields), in a
@@ -165,7 +174,9 @@ would be theatre rather than safety.
 
 Writes are never retried automatically. A read that fails on a network error is
 retried; a write that fails is reported, because a retried write can be a
-duplicated one.
+duplicated one. The end of the message says which case you are in: `the request
+was not sent, so it is safe to retry`, or `the request may have reached Tracker`,
+and then read the issue or its comments back before writing again.
 
 ## What you should not do on your own
 

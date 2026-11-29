@@ -6,7 +6,8 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use wiremock::matchers::{method, path};
+use predicates::prelude::*;
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 mod harness;
@@ -130,4 +131,121 @@ async fn json_keys_each_list_by_its_dictionary() {
     assert_eq!(parsed["types"][0]["key"], "bug");
     assert_eq!(parsed["statuses"][0]["type"], "new");
     assert_eq!(parsed["resolutions"][1]["key"], "wontFix");
+}
+
+/// A queue that uses one issue type, closed with one resolution.
+async fn queue_with_tasks_only(harness: &Harness) {
+    Mock::given(method("GET"))
+        .and(path("/v3/queues/PROJ"))
+        .and(query_param("expand", "all"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": 1,
+            "key": "PROJ",
+            "defaultType": {"id": "2", "key": "task", "display": "Task"},
+            "defaultPriority": {"id": "3", "key": "normal", "display": "Normal"},
+            "issueTypesConfig": [{
+                "issueType": {"id": "2", "key": "task", "display": "Task"},
+                "workflow": {"id": "quickStartV2PresetWorkflow", "display": "Preset"},
+                "resolutions": [{"id": "1", "key": "fixed", "display": "Fixed"}]
+            }]
+        })))
+        .mount(&harness.server)
+        .await;
+}
+
+/// With a queue, types and resolutions are the queue's, and the priorities
+/// say they are the organisation's: Tracker does not tell which of them a
+/// queue accepts, and a list that looked narrowed would be a promise it is not.
+#[tokio::test]
+async fn a_queue_narrows_types_and_resolutions_and_labels_the_rest() {
+    let harness = Harness::new().await;
+    dictionaries(&harness).await;
+    queue_with_tasks_only(&harness).await;
+
+    let output = harness
+        .run(&["dict", "list", "-q", "PROJ"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8(output.get_output().stdout.clone()).expect("utf-8");
+    let section = |heading: &str| {
+        let block = stdout
+            .split("\n\n")
+            .find(|block| block.starts_with(heading));
+        assert!(block.is_some(), "no `{heading}` section in {stdout}");
+        block.unwrap().to_owned()
+    };
+
+    let types = section("types in PROJ\n");
+    assert!(types.contains("task"), "{types}");
+    assert!(
+        !types.contains("bug") && !types.contains("newFeature"),
+        "{types}"
+    );
+    assert!(types.contains("shown 1 of 1"), "{types}");
+
+    let resolutions = section("resolutions in PROJ\n");
+    assert!(resolutions.contains("fixed"), "{resolutions}");
+    assert!(!resolutions.contains("wontFix"), "{resolutions}");
+
+    let priorities = section("priorities (organisation-wide; a queue may accept fewer)\n");
+    for key in ["trivial", "normal", "critical"] {
+        assert!(priorities.contains(key), "{key} missing from {priorities}");
+    }
+    assert!(
+        stdout.contains("statuses (organisation-wide)\n"),
+        "{stdout}"
+    );
+}
+
+/// Priorities are never narrowed, so asking for them with a queue does not
+/// fetch the queue.
+#[tokio::test]
+async fn priorities_with_a_queue_cost_one_request() {
+    let harness = Harness::new().await;
+    dictionaries(&harness).await;
+
+    harness
+        .run(&["dict", "list", "--kind", "priorities", "-q", "PROJ"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with(
+            "priorities (organisation-wide; a queue may accept fewer)\n",
+        ));
+    assert_eq!(harness.server.received_requests().await.unwrap().len(), 1);
+}
+
+/// A priority the queue refuses gets a pointer to the one value it is known
+/// to accept, rather than the bare 422 alone.
+#[tokio::test]
+async fn a_refused_priority_points_at_the_queue_default() {
+    let harness = Harness::new().await;
+    Mock::given(method("POST"))
+        .and(path("/v3/issues/"))
+        .respond_with(ResponseTemplate::new(422).set_body_json(serde_json::json!({
+            "errors": {"priority": "value \"important\" is not allowed for the Priority field."},
+            "errorMessages": [],
+            "statusCode": 422
+        })))
+        .mount(&harness.server)
+        .await;
+
+    harness
+        .run(&[
+            "issue",
+            "create",
+            "-q",
+            "PROJ",
+            "-s",
+            "x",
+            "--set",
+            "priority=important",
+        ])
+        .assert()
+        .code(5)
+        .stderr(predicate::str::contains(
+            "is not allowed for the Priority field",
+        ))
+        .stderr(predicate::str::contains(
+            "a queue may accept fewer; `ytcli queue get PROJ` names the one it starts issues with",
+        ));
 }
