@@ -8,7 +8,9 @@ use wiremock::{Mock, ResponseTemplate};
 
 use crate::harness::{Harness, fixture};
 
-const TOKEN: &str = "0b6c2a4e-1f3d-4e5a-9b7c-8d9e0f1a2b3c";
+// Invented, and plainly so: a recovery token is credential-shaped, and a
+// secret scanner reads a realistic one in a test as a leak.
+const RECOVERY: &str = "00000000-0000-4000-8000-000000000001";
 
 async fn page_is_4521(harness: &Harness) {
     Mock::given(method("GET"))
@@ -179,7 +181,7 @@ async fn a_delete_prints_the_token_and_the_restore_command() {
         .and(query_param_is_missing("recursive"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({ "recovery_token": TOKEN })),
+                .set_body_json(serde_json::json!({ "recovery_token": RECOVERY })),
         )
         .mount(&harness.server)
         .await;
@@ -188,9 +190,11 @@ async fn a_delete_prints_the_token_and_the_restore_command() {
         .run(&["wiki", "delete", "users/ilubenets/runbook"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!("recovery token {TOKEN}")))
         .stdout(predicate::str::contains(format!(
-            "ytcli wiki restore {TOKEN}"
+            "recovery token {RECOVERY}"
+        )))
+        .stdout(predicate::str::contains(format!(
+            "ytcli wiki restore {RECOVERY}"
         )));
 }
 
@@ -211,7 +215,7 @@ async fn a_recursive_delete_needs_yes() {
 async fn a_page_is_restored_by_its_token() {
     let harness = Harness::new().await;
     Mock::given(method("POST"))
-        .and(path(format!("/v1/recovery_tokens/{TOKEN}/recover")))
+        .and(path(format!("/v1/recovery_tokens/{RECOVERY}/recover")))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "id": 4521, "slug": "users/ilubenets/runbook", "pages_count": 3
         })))
@@ -219,7 +223,7 @@ async fn a_page_is_restored_by_its_token() {
         .await;
 
     harness
-        .run(&["wiki", "restore", TOKEN])
+        .run(&["wiki", "restore", RECOVERY])
         .assert()
         .success()
         .stdout("restored users/ilubenets/runbook (id 4521, 3 pages)\n");
