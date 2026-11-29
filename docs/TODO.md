@@ -110,10 +110,11 @@ meet is how the drift started.
   failed and whether a write was sent; searches are retried like other reads.
   `wiki grant` grants a login by its Yandex ID, `user get` shows that id, and
   `queue grant` / `queue revoke` change queue rights.
-- 2.6.1 — a smaller binary: `toon-format` no longer compiles its terminal app
-  into ytcli (364 crates down to 274); `--format toon` quotes less. Current
-  dependencies and CI actions, and the module structure deslop-please found
-  wanting (#154) paid off.
+- 2.6.1 — `toon-format` no longer builds its terminal app as part of ytcli
+  (364 crates down to 274: a faster build and fewer crates to audit; the
+  linker had kept that code out of the binary already, so its size is the
+  same); `--format toon` quotes less. Current dependencies and CI actions,
+  and the module structure deslop-please found wanting (#154) paid off.
 - [`kind:question`](https://github.com/ormeilu/yandex-tracker-cli/labels/kind%3Aquestion)
   — open design questions, filed so they are not re-litigated from scratch.
 
