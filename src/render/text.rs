@@ -1211,6 +1211,27 @@ mod tests {
         insta::assert_snapshot!(issue_page_selected(&page, &fields, &ctx()));
     }
 
+    /// TOON is parsed by callers like JSON is, and its encoder is a dependency
+    /// that changes format between versions: a bump must show up here, not in
+    /// somebody's parser.
+    #[test]
+    fn toon_output_of_a_page_is_stable() {
+        let mut second = sample();
+        second.key = "PROJ-2".to_owned();
+        let page = vec![sample(), second];
+        let rendered = crate::render::machine(&page, crate::render::Format::Toon)
+            .expect("an issue page encodes as TOON");
+        insta::assert_snapshot!(rendered);
+
+        // Fewer quotes between versions is fine; different data is not.
+        let decoded: serde_json::Value =
+            toon_format::decode_default(&rendered).expect("our TOON decodes");
+        assert_eq!(
+            decoded,
+            serde_json::to_value(&page).expect("the page is JSON")
+        );
+    }
+
     #[test]
     fn complete_page_does_not_offer_a_next_one() {
         let page = Page {

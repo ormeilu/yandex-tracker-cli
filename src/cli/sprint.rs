@@ -145,7 +145,7 @@ async fn get(
         issue_counts(client, id).await
     };
 
-    let today = jiff::Zoned::now().strftime("%Y-%m-%d").to_string();
+    let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
     emit(&render::sprint(&sprint, counts, &today, &session.render));
     ExitCode::Success
 }
