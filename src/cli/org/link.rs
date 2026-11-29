@@ -14,7 +14,7 @@ use crate::render::{Format, dict as render, machine};
 #[derive(Debug, Subcommand)]
 pub enum LinkCommand {
     /// List the kinds of link, and what a write takes for each.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::LINK_TYPES))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::LINK_TYPES))]
     Types,
 }
 

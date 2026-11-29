@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::api::wiki::{CommentScope, GridQuery, LAST_SEARCH_PAGE, slug_of};
-use crate::cli::attachment::safe_filename;
+use crate::cli::work::attachment::safe_filename;
 use crate::cli::write::{Gate, Intent, check};
 use crate::cli::{Session, emit, report};
 use crate::exit::ExitCode;
@@ -21,7 +21,7 @@ use crate::render::{Format, RenderError, machine, wiki as render};
 #[derive(Debug, Subcommand)]
 pub enum WikiCommand {
     /// Show one page: its title and last change, then its text.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GET))]
     Get {
         /// The page's slug, or its address as copied from the browser.
         page: String,
@@ -30,7 +30,7 @@ pub enum WikiCommand {
         source: bool,
     },
     /// List the pages under one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_LIST))]
     List {
         /// The page's slug, or its address.
         page: String,
@@ -39,7 +39,7 @@ pub enum WikiCommand {
         cursor: Option<String>,
     },
     /// Search pages and files.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_FIND))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_FIND))]
     Find {
         /// Words to look for.
         text: String,
@@ -51,7 +51,7 @@ pub enum WikiCommand {
         page: u32,
     },
     /// Show a page's comments.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_COMMENTS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_COMMENTS))]
     Comments {
         /// The page's slug, or its address.
         page: String,
@@ -66,7 +66,7 @@ pub enum WikiCommand {
         cursor: Option<String>,
     },
     /// List a page's attachments.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_ATTACHMENTS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_ATTACHMENTS))]
     Attachments {
         /// The page's slug, or its address.
         page: String,
@@ -75,7 +75,7 @@ pub enum WikiCommand {
         cursor: Option<String>,
     },
     /// List the grids — dynamic tables — on a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRIDS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRIDS))]
     Grids {
         /// The page's slug, or its address.
         page: String,
@@ -84,7 +84,7 @@ pub enum WikiCommand {
         cursor: Option<String>,
     },
     /// Show one grid: its columns, then its rows.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRID))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRID))]
     Grid {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -107,7 +107,7 @@ pub enum WikiCommand {
         revision: Option<u64>,
     },
     /// List what a page holds: files and grids together.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_RESOURCES))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_RESOURCES))]
     Resources {
         /// The page's slug, or its address.
         page: String,
@@ -122,7 +122,7 @@ pub enum WikiCommand {
         cursor: Option<String>,
     },
     /// Create a page; its parent is whatever the slug's path says.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_CREATE))]
     Create {
         /// Where the page goes: users/me/notes, or an address.
         page: String,
@@ -136,7 +136,7 @@ pub enum WikiCommand {
         silent: bool,
     },
     /// Replace a page's text, or retitle it.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_UPDATE))]
     Update {
         /// The page's slug, or its address.
         page: String,
@@ -153,7 +153,7 @@ pub enum WikiCommand {
         silent: bool,
     },
     /// Add text to a page: at the bottom, the top, or an anchor.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_APPEND))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_APPEND))]
     Append {
         /// The page's slug, or its address.
         page: String,
@@ -171,7 +171,7 @@ pub enum WikiCommand {
         silent: bool,
     },
     /// Delete a page, printing the token that restores it.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_DELETE))]
     Delete {
         /// The page's slug, or its address.
         page: String,
@@ -180,10 +180,10 @@ pub enum WikiCommand {
         recursive: bool,
     },
     /// Restore a deleted page by the token its deletion printed.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_RESTORE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_RESTORE))]
     Restore { token: String },
     /// Comment on a page, or reply to a comment.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_COMMENT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_COMMENT))]
     Comment {
         /// The page's slug, or its address.
         page: String,
@@ -201,7 +201,7 @@ pub enum WikiCommand {
         quote: Option<String>,
     },
     /// Delete a comment. There is no undo, so it needs --yes.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_DELETE_COMMENT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_DELETE_COMMENT))]
     DeleteComment {
         /// The page's slug, or its address.
         page: String,
@@ -209,13 +209,13 @@ pub enum WikiCommand {
         comment: u64,
     },
     /// Show who can read and edit a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_ACCESS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_ACCESS))]
     Access {
         /// The page's slug, or its address.
         page: String,
     },
     /// Give a user or a group a role on a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRANT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRANT))]
     #[command(group(clap::ArgGroup::new("who").required(true).multiple(false)))]
     Grant {
         /// The page's slug, or its address.
@@ -243,7 +243,7 @@ pub enum WikiCommand {
         allow_selflock: bool,
     },
     /// Change a grant's role, or whether subpages inherit it.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_REGRANT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_REGRANT))]
     Regrant {
         /// The page's slug, or its address.
         page: String,
@@ -258,7 +258,7 @@ pub enum WikiCommand {
         allow_selflock: bool,
     },
     /// Remove a grant, or every personal grant on a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_REVOKE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_REVOKE))]
     Revoke {
         /// The page's slug, or its address.
         page: String,
@@ -273,7 +273,7 @@ pub enum WikiCommand {
         allow_selflock: bool,
     },
     /// Copy a page to a new address, and wait for the copy.
-    #[command(name = "clone", long_about = crate::cli::help::md(crate::cli::help::WIKI_CLONE))]
+    #[command(name = "clone", long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_CLONE))]
     ClonePage {
         /// The page's slug, or its address.
         page: String,
@@ -290,7 +290,7 @@ pub enum WikiCommand {
         no_wait: bool,
     },
     /// Copy a grid onto a page, and wait for the copy.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_CLONE_GRID))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_CLONE_GRID))]
     CloneGrid {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -306,7 +306,7 @@ pub enum WikiCommand {
         no_wait: bool,
     },
     /// Show where a clone has got to.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_OPERATION))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_OPERATION))]
     Operation {
         /// `clone` for a page, `clone_inline_grid` for a grid.
         #[arg(value_parser = ["clone", "clone_inline_grid"])]
@@ -314,7 +314,7 @@ pub enum WikiCommand {
         id: String,
     },
     /// Create an empty grid on a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRID_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRID_CREATE))]
     CreateGrid {
         /// The page's slug, or its address.
         page: String,
@@ -322,7 +322,7 @@ pub enum WikiCommand {
         title: String,
     },
     /// Retitle a grid, or set the order its rows show in.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRID_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRID_UPDATE))]
     UpdateGrid {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -336,13 +336,13 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Delete a grid. There is no undo, so it needs --yes.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_GRID_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_GRID_DELETE))]
     DeleteGrid {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
     },
     /// Add rows from JSON: an array of objects keyed by column slug.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_ROWS_ADD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_ROWS_ADD))]
     RowsAdd {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -360,7 +360,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Delete rows by id. There is no undo, so it needs --yes.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_ROWS_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_ROWS_DELETE))]
     RowsDelete {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -371,7 +371,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Move a row — and the rows after it, with --count.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_ROWS_MOVE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_ROWS_MOVE))]
     RowsMove {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -395,7 +395,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Add columns from JSON: an array of column definitions.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_COLUMNS_ADD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_COLUMNS_ADD))]
     ColumnsAdd {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -410,7 +410,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Delete columns by slug. There is no undo, so it needs --yes.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_COLUMNS_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_COLUMNS_DELETE))]
     ColumnsDelete {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -421,7 +421,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Move a column to a position.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_COLUMNS_MOVE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_COLUMNS_MOVE))]
     ColumnsMove {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -437,7 +437,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Set cells: --set ROW:SLUG=VALUE, as many as needed.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_CELLS_SET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_CELLS_SET))]
     CellsSet {
         /// The grid's id, as `wiki grids` lists it.
         grid: String,
@@ -448,7 +448,7 @@ pub enum WikiCommand {
         revision: Option<String>,
     },
     /// Attach files to a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_UPLOAD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_UPLOAD))]
     Upload {
         /// The page's slug, or its address.
         page: String,
@@ -456,7 +456,7 @@ pub enum WikiCommand {
         files: Vec<PathBuf>,
     },
     /// Delete a file attached to a page. There is no undo, so it needs --yes.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_DELETE_ATTACHMENT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_DELETE_ATTACHMENT))]
     DeleteAttachment {
         /// The page's slug, or its address.
         page: String,
@@ -464,7 +464,7 @@ pub enum WikiCommand {
         file: String,
     },
     /// Download one file attached to a page.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WIKI_DOWNLOAD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WIKI_DOWNLOAD))]
     Download {
         /// The page's slug or address — or the file's own, `<slug>/.files/<name>`.
         page: String,

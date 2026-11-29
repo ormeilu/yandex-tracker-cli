@@ -19,7 +19,7 @@ use crate::render::{Format, machine, text};
 #[derive(Debug, Subcommand)]
 pub enum WorklogCommand {
     /// Find worklog entries across every issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WORKLOG_FIND))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WORKLOG_FIND))]
     Find {
         /// Whose time: a login, or `me`.
         #[arg(long, short = 'b')]

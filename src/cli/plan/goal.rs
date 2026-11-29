@@ -2,13 +2,14 @@
 
 use clap::Subcommand;
 
-use crate::cli::{Session, entity};
+use crate::cli::Session;
+use crate::cli::plan::entity;
 use crate::exit::ExitCode;
 
 #[derive(Debug, Subcommand)]
 pub enum GoalCommand {
     /// List goals.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::GOAL_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::GOAL_LIST))]
     List {
         /// Free-text search over names and descriptions.
         #[arg(long, short = 'Q')]
@@ -18,16 +19,16 @@ pub enum GoalCommand {
         page: u32,
     },
     /// Show one goal.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::GOAL_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::GOAL_GET))]
     Get { id: String },
     /// Create a goal.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_CREATE))]
     Create {
         #[command(flatten)]
         fields: entity::Fields,
     },
     /// Change the fields of one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_UPDATE))]
     Update {
         /// The id `goal list` prints.
         id: String,
@@ -35,7 +36,7 @@ pub enum GoalCommand {
         fields: entity::Fields,
     },
     /// Delete one. Needs --yes, and nothing puts it back.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_DELETE))]
     Delete {
         /// The id `goal list` prints.
         id: String,

@@ -10,16 +10,16 @@ use crate::render::{Format, machine, queue};
 #[derive(Debug, Subcommand)]
 pub enum QueueCommand {
     /// List queues visible to this profile.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_LIST))]
     List,
     /// Show a queue and the defaults issues in it start with.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_GET))]
     Get {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// Create a queue, modelled on one that already exists.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_CREATE))]
     Create {
         /// Key for the new queue, e.g. PROJ. Uppercase, and permanent.
         #[arg(long, short = 'k')]
@@ -35,43 +35,43 @@ pub enum QueueCommand {
         lead: Option<String>,
     },
     /// List the versions a queue defines.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_VERSIONS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_VERSIONS))]
     Versions {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// List the tags in use in a queue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_TAGS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_TAGS))]
     Tags {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// Show what changes issues in this queue on its own.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_AUTOMATION))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_AUTOMATION))]
     Automation {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// Show who may do what in this queue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_ACCESS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_ACCESS))]
     Access {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// Give people or groups rights in this queue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_GRANT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_GRANT))]
     Grant(RightsChange),
     /// Take rights in this queue away from people or groups.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_REVOKE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_REVOKE))]
     Revoke(RightsChange),
     /// List the fields this queue defines itself.
-    #[command(name = "local-fields", long_about = crate::cli::help::md(crate::cli::help::QUEUE_LOCAL_FIELDS))]
+    #[command(name = "local-fields", long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_LOCAL_FIELDS))]
     LocalFields {
         /// Queue key, e.g. PROJ.
         key: String,
     },
     /// Show a queue's fields, including custom ones and their keys.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::QUEUE_FIELDS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::QUEUE_FIELDS))]
     Fields {
         /// Queue key, e.g. PROJ.
         key: String,

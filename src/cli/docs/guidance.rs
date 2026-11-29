@@ -100,7 +100,7 @@ pub fn full() -> String {
 /// blocks, so `--help` answers the question without anyone having to fail first.
 #[must_use]
 pub fn login_help() -> String {
-    crate::cli::help::md(&format!("{INTRO}\n{TOKEN}\n{ORG}"))
+    crate::cli::docs::help::md(&format!("{INTRO}\n{TOKEN}\n{ORG}"))
 }
 
 /// The window, narrowed to a width prose is readable at.

@@ -3,13 +3,14 @@
 
 use clap::Subcommand;
 
-use crate::cli::{Session, entity};
+use crate::cli::Session;
+use crate::cli::plan::entity;
 use crate::exit::ExitCode;
 
 #[derive(Debug, Subcommand)]
 pub enum PortfolioCommand {
     /// List portfolios.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PORTFOLIO_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PORTFOLIO_LIST))]
     List {
         /// Free-text search over names and descriptions.
         #[arg(long, short = 'Q')]
@@ -19,13 +20,13 @@ pub enum PortfolioCommand {
         page: u32,
     },
     /// Show one portfolio.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PORTFOLIO_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PORTFOLIO_GET))]
     Get {
         /// Portfolio id as returned by `portfolio list`.
         id: String,
     },
     /// List the portfolios and projects inside one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PORTFOLIO_CONTENTS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PORTFOLIO_CONTENTS))]
     Contents {
         /// Portfolio id as returned by `portfolio list`.
         id: String,
@@ -34,7 +35,7 @@ pub enum PortfolioCommand {
         page: u32,
     },
     /// Put it inside a portfolio, or take it out of one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PORTFOLIO_PLACE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PORTFOLIO_PLACE))]
     Place {
         /// The portfolio to move, by the id `portfolio list` prints.
         id: String,
@@ -46,13 +47,13 @@ pub enum PortfolioCommand {
         out: bool,
     },
     /// Create a portfolio.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_CREATE))]
     Create {
         #[command(flatten)]
         fields: entity::Fields,
     },
     /// Change the fields of one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_UPDATE))]
     Update {
         /// The id `portfolio list` prints.
         id: String,
@@ -60,7 +61,7 @@ pub enum PortfolioCommand {
         fields: entity::Fields,
     },
     /// Delete one. Needs --yes, and nothing puts it back.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_DELETE))]
     Delete {
         /// The id `portfolio list` prints.
         id: String,

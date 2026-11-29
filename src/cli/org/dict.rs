@@ -21,7 +21,7 @@ use crate::render::{Format, dict as render, machine};
 #[derive(Debug, Subcommand)]
 pub enum DictCommand {
     /// List the values issues can take.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::DICT_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::DICT_LIST))]
     List {
         /// One dictionary instead of all four.
         #[arg(long, value_enum)]

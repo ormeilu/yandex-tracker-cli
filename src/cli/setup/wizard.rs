@@ -13,7 +13,7 @@ use std::io::Write as _;
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Confirm, Input, Password, Select};
 
-use crate::cli::guidance;
+use crate::cli::docs::guidance;
 use crate::config::OrgKind;
 use crate::exit::ExitCode;
 

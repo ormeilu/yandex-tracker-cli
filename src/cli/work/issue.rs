@@ -20,7 +20,7 @@ use crate::render::{self, Format, machine, text};
 #[derive(Debug, Subcommand)]
 pub enum IssueCommand {
     /// Show one or more issues: summary, fields, links and description.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_GET))]
     Get {
         /// Issue keys, e.g. PROJ-42. Prefix a key with a profile — `work/PROJ-42` —
         /// when two profiles can both see a queue with that key.
@@ -36,13 +36,13 @@ pub enum IssueCommand {
     /// templates, projects. An agent that has learnt that spelling reaches for
     /// `issue list` too, and a "no such subcommand" for a verb the tool already
     /// uses everywhere else costs a round trip to discover nothing.
-    #[command(visible_alias = "list", long_about = crate::cli::help::md(crate::cli::help::ISSUE_FIND))]
+    #[command(visible_alias = "list", long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_FIND))]
     Find(FindCommand),
     /// Count matching issues without fetching them. The cheapest question here.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_COUNT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_COUNT))]
     Count(FindArgs),
     /// Show the links of an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_LINKS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_LINKS))]
     Links {
         key: String,
         /// Show the directional phrases accepted by `issue link add` (text only).
@@ -50,10 +50,10 @@ pub enum IssueCommand {
         relationships: bool,
     },
     /// Show the links from an issue to things outside Tracker.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_REMOTELINKS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_REMOTELINKS))]
     Remotelinks { key: String },
     /// Show what changed on an issue, and who changed it.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_CHANGELOG))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_CHANGELOG))]
     Changelog {
         key: String,
         /// How many recorded events to fetch.
@@ -61,10 +61,10 @@ pub enum IssueCommand {
         limit: u32,
     },
     /// Show the comments of an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_COMMENTS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_COMMENTS))]
     Comments { key: String },
     /// Create an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_CREATE))]
     Create {
         #[arg(long, short = 'q')]
         queue: Option<String>,
@@ -87,7 +87,7 @@ pub enum IssueCommand {
         set: Vec<String>,
     },
     /// Change fields of one or more issues.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_UPDATE))]
     Update {
         /// Issues to change. More than one needs --yes.
         #[arg(required = true)]
@@ -119,31 +119,31 @@ pub enum IssueCommand {
     /// people wrote, and breaking it to gain two subcommands would be a poor
     /// trade. `add` is the same thing said explicitly.
     #[command(args_conflicts_with_subcommands = true,
-              long_about = crate::cli::help::md(crate::cli::help::ISSUE_COMMENT))]
+              long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_COMMENT))]
     Comment(CommentGroup),
     /// Show the worklog of an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_WORKLOGS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_WORKLOGS))]
     Worklogs { key: String },
     /// Show the checklist of an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_CHECKLIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_CHECKLIST))]
     Checklist { key: String },
     /// Show the timers running on this machine. Reads nothing from Tracker.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_TIMERS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_TIMERS))]
     Timers,
     /// Start, stop or drop a timer. `stop` records a worklog.
-    #[command(subcommand, long_about = crate::cli::help::md(crate::cli::help::ISSUE_TIMER))]
+    #[command(subcommand, long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_TIMER))]
     Timer(TimerCommand),
     /// Record or remove time spent. Every verb here writes.
-    #[command(subcommand, long_about = crate::cli::help::md(crate::cli::help::ISSUE_WORKLOG))]
+    #[command(subcommand, long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_WORKLOG))]
     Worklog(WorklogCommand),
     /// Change an issue's checklist. Every verb here writes.
-    #[command(subcommand, long_about = crate::cli::help::md(crate::cli::help::ISSUE_CHECK))]
+    #[command(subcommand, long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_CHECK))]
     Check(CheckCommand),
     /// Link or unlink issues. Every verb here writes.
-    #[command(subcommand, long_about = crate::cli::help::md(crate::cli::help::ISSUE_LINK))]
+    #[command(subcommand, long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_LINK))]
     Link(LinkCommand),
     /// Move an issue to another queue. Its key changes, and nothing undoes it.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_MOVE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_MOVE))]
     Move {
         /// Issue keys. Several go in one request, to one queue.
         #[arg(required = true)]
@@ -164,7 +164,7 @@ pub enum IssueCommand {
         no_wait: bool,
     },
     /// Move an issue through a workflow transition.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_TRANSITION))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_TRANSITION))]
     Transition {
         /// One issue key, or a key and a transition id; several keys need --to.
         #[arg(required = true)]
@@ -194,10 +194,10 @@ pub enum IssueCommand {
 #[derive(Debug, Subcommand)]
 pub enum TimerCommand {
     /// Start timing an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::TIMER_START))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::TIMER_START))]
     Start { key: String },
     /// Stop timing it, and record the elapsed time as a worklog.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::TIMER_STOP))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::TIMER_STOP))]
     Stop {
         key: String,
         /// What the time went on.
@@ -205,7 +205,7 @@ pub enum TimerCommand {
         comment: Option<String>,
     },
     /// Forget a running timer without recording anything.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::TIMER_CANCEL))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::TIMER_CANCEL))]
     Cancel { key: String },
 }
 
@@ -217,7 +217,7 @@ pub enum TimerCommand {
 #[derive(Debug, Subcommand)]
 pub enum WorklogCommand {
     /// Record time spent on an issue.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WORKLOG_ADD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WORKLOG_ADD))]
     Add {
         key: String,
         /// How long: 1h30m, 45m, 2d, or an ISO 8601 duration.
@@ -230,7 +230,7 @@ pub enum WorklogCommand {
         start: Option<String>,
     },
     /// Correct an entry that is already recorded.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WORKLOG_EDIT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WORKLOG_EDIT))]
     Edit {
         key: String,
         /// Worklog id, from `issue worklogs`.
@@ -243,7 +243,7 @@ pub enum WorklogCommand {
         comment: Option<String>,
     },
     /// Remove one worklog entry.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::WORKLOG_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::WORKLOG_DELETE))]
     Delete { key: String, id: String },
 }
 
@@ -265,7 +265,7 @@ pub struct CommentGroup {
 #[derive(Debug, Subcommand)]
 pub enum CommentCommand {
     /// Add a comment.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ISSUE_COMMENT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ISSUE_COMMENT))]
     Add {
         key: String,
         /// Comment body; `-` reads from stdin.
@@ -276,7 +276,7 @@ pub enum CommentCommand {
         from: Option<String>,
     },
     /// Replace the text of a comment.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::COMMENT_EDIT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::COMMENT_EDIT))]
     Edit {
         key: String,
         /// Comment id, from `issue comments`.
@@ -289,7 +289,7 @@ pub enum CommentCommand {
         from: Option<String>,
     },
     /// Remove a comment.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::COMMENT_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::COMMENT_DELETE))]
     Delete { key: String, id: String },
 }
 
@@ -297,7 +297,7 @@ pub enum CommentCommand {
 #[derive(Debug, Subcommand)]
 pub enum CheckCommand {
     /// Add a line to the checklist.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::CHECK_ADD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::CHECK_ADD))]
     Add {
         key: String,
         text: String,
@@ -309,13 +309,13 @@ pub enum CheckCommand {
         deadline: Option<String>,
     },
     /// Tick a line off.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::CHECK_TICK))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::CHECK_TICK))]
     Tick { key: String, id: String },
     /// Put a ticked line back.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::CHECK_UNTICK))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::CHECK_UNTICK))]
     Untick { key: String, id: String },
     /// Remove a line.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::CHECK_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::CHECK_DELETE))]
     Delete { key: String, id: String },
 }
 
@@ -323,7 +323,7 @@ pub enum CheckCommand {
 #[derive(Debug, Subcommand)]
 pub enum LinkCommand {
     /// Link two issues.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::LINK_ADD))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::LINK_ADD))]
     Add {
         key: String,
         /// Relationship from this issue to the other: relates, depends,
@@ -334,7 +334,7 @@ pub enum LinkCommand {
         other: String,
     },
     /// Remove a link, by the link id `issue links` prints.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::LINK_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::LINK_DELETE))]
     Delete { key: String, id: String },
 }
 

@@ -16,7 +16,7 @@ pub struct CheatsheetArgs {
     pub topic: Option<String>,
 }
 
-const SHEET: &str = include_str!("../../docs/cheatsheet.txt");
+const SHEET: &str = include_str!("../../../docs/cheatsheet.txt");
 
 #[must_use]
 pub fn run(args: &CheatsheetArgs) -> ExitCode {

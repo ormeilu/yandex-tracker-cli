@@ -13,7 +13,7 @@ use crate::render::{Format, machine, queue as render};
 #[derive(Debug, Subcommand)]
 pub enum ComponentCommand {
     /// List components, in one queue or in the whole organisation.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::COMPONENT_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::COMPONENT_LIST))]
     List {
         /// Only this queue's components, e.g. PROJ.
         #[arg(long, short = 'q')]

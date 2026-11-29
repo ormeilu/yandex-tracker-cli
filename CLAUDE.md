@@ -61,7 +61,8 @@ token, no token passed as a command-line argument (arguments are visible in `ps`
 - Errors: `thiserror` in the library with variants specific enough to map onto
   distinct exit codes and actionable messages; `anyhow` at the shell.
 - Imports are absolute from the crate root.
-- New commands go into `src/cli/<entity>.rs` and must be declared in the tree even
+- New commands go into `src/cli/<area>/<entity>.rs` (`work`, `org`, `plan`, `wiki`,
+  `setup`, `docs`) and must be declared in the tree even
   before they work — `not_implemented()` keeps help and completions honest.
 
 ## Testing

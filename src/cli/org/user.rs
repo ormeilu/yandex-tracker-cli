@@ -19,16 +19,16 @@ use crate::render::{Format, machine, user as render};
 #[derive(Debug, Subcommand)]
 pub enum UserCommand {
     /// List the people in the organisation.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::USER_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::USER_LIST))]
     List(PageArgs),
     /// Show one person, by login or uid.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::USER_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::USER_GET))]
     Get {
         /// Login, or the numeric uid. Not `me` — `auth status` answers that.
         who: String,
     },
     /// Find people whose login, name or email contains some text.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::USER_FIND))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::USER_FIND))]
     Find {
         /// Matched case-insensitively against login, display name and email.
         text: String,

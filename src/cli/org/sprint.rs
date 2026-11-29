@@ -14,7 +14,7 @@ use crate::render::{Format, board as render, machine};
 #[derive(Debug, Subcommand)]
 pub enum SprintCommand {
     /// List every sprint in the organisation.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::SPRINT_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::SPRINT_LIST))]
     List {
         /// Show only the sprint to plan into: the nearest draft, or the running
         /// one when there is no draft.
@@ -22,7 +22,7 @@ pub enum SprintCommand {
         planning: bool,
     },
     /// Show one sprint: its dates, and how far through it is.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::SPRINT_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::SPRINT_GET))]
     Get {
         id: String,
         /// Skip the two counts that say how many of its issues are resolved.

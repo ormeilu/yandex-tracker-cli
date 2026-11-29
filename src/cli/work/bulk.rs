@@ -14,7 +14,7 @@ use crate::render::{Format, bulk, machine};
 #[derive(Debug, Subcommand)]
 pub enum BulkCommand {
     /// Show how far a bulk change got.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::BULK_STATUS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::BULK_STATUS))]
     Status {
         /// The id `issue update` printed.
         id: String,

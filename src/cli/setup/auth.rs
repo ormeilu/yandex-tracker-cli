@@ -11,7 +11,9 @@ use std::io::Write as _;
 use clap::{Args, Subcommand};
 
 use crate::api::{Client, ClientConfig};
-use crate::cli::{Session, emit, guidance, report, wizard};
+use crate::cli::docs::guidance;
+use crate::cli::setup::wizard;
+use crate::cli::{Session, emit, report};
 use crate::config::{OrgKind, Profile, store};
 use crate::exit::ExitCode;
 use crate::oauth;
@@ -21,41 +23,41 @@ use crate::secrets;
 #[derive(Debug, Subcommand)]
 pub enum AuthCommand {
     /// Store a token for an account, and set up a profile to use it with.
-    #[command(long_about = crate::cli::guidance::login_help())]
+    #[command(long_about = crate::cli::docs::guidance::login_help())]
     Login(LoginArgs),
     /// Renew a token that `auth login` got by signing in through the browser.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_REFRESH))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_REFRESH))]
     Refresh {
         /// Account whose token to renew; the active profile's when omitted.
         #[arg(long, short = 'a')]
         account: Option<String>,
     },
     /// Remove a stored token.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_LOGOUT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_LOGOUT))]
     Logout {
         #[arg(long, short = 'a')]
         account: String,
     },
     /// List configured accounts and profiles.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_LIST))]
     List,
     /// Make a profile the default one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_USE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_USE))]
     Use {
         /// Profile name, as `auth list` prints it.
         profile: String,
     },
     /// Change an existing profile: its name, its note, the organisation it points at.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_EDIT))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_EDIT))]
     Edit(EditArgs),
     /// Delete a profile from the config file. The account and its token stay.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_REMOVE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_REMOVE))]
     Remove {
         /// Profile name, as `auth list` prints it.
         profile: String,
     },
     /// Check every profile: who the token belongs to, and what it can see.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::AUTH_STATUS))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::AUTH_STATUS))]
     Status {
         /// Identity only — skip the counts, and the requests behind them.
         #[arg(long)]

@@ -61,7 +61,7 @@ async fn run(cli: Cli) -> ExitCode {
         return ExitCode::Success;
     }
     if let Command::Cheatsheet(ref args) = cli.command {
-        return ytcli::cli::cheatsheet::run(args);
+        return ytcli::cli::docs::cheatsheet::run(args);
     }
 
     let session = match build_session(&cli.global) {
@@ -70,23 +70,29 @@ async fn run(cli: Cli) -> ExitCode {
     };
 
     let code = match cli.command {
-        Command::Auth(ref command) => ytcli::cli::auth::run(command, &session).await,
-        Command::Issue(ref command) => ytcli::cli::issue::run(command, &session).await,
-        Command::Queue(ref command) => ytcli::cli::queue::run(command, &session).await,
-        Command::User(ref command) => ytcli::cli::user::run(command, &session).await,
-        Command::Worklog(ref command) => ytcli::cli::worklog::run(command, &session).await,
-        Command::Dict(ref command) => ytcli::cli::dict::run(command, &session).await,
-        Command::Field(ref command) => ytcli::cli::field::run(command, &session).await,
-        Command::Template(ref command) => ytcli::cli::field::run_templates(command, &session).await,
-        Command::Project(ref command) => ytcli::cli::project::run(command, &session).await,
-        Command::Board(ref command) => ytcli::cli::board::run(command, &session).await,
-        Command::Sprint(ref command) => ytcli::cli::sprint::run(command, &session).await,
-        Command::Component(ref command) => ytcli::cli::component::run(command, &session).await,
-        Command::Link(ref command) => ytcli::cli::link::run(command, &session).await,
-        Command::Bulk(ref command) => ytcli::cli::bulk::run(command, &session).await,
-        Command::Portfolio(ref command) => ytcli::cli::portfolio::run(command, &session).await,
-        Command::Goal(ref command) => ytcli::cli::goal::run(command, &session).await,
-        Command::Attachment(ref command) => ytcli::cli::attachment::run(command, &session).await,
+        Command::Auth(ref command) => ytcli::cli::setup::auth::run(command, &session).await,
+        Command::Issue(ref command) => ytcli::cli::work::issue::run(command, &session).await,
+        Command::Queue(ref command) => ytcli::cli::org::queue::run(command, &session).await,
+        Command::User(ref command) => ytcli::cli::org::user::run(command, &session).await,
+        Command::Worklog(ref command) => ytcli::cli::work::worklog::run(command, &session).await,
+        Command::Dict(ref command) => ytcli::cli::org::dict::run(command, &session).await,
+        Command::Field(ref command) => ytcli::cli::org::field::run(command, &session).await,
+        Command::Template(ref command) => {
+            ytcli::cli::org::field::run_templates(command, &session).await
+        }
+        Command::Project(ref command) => ytcli::cli::plan::project::run(command, &session).await,
+        Command::Board(ref command) => ytcli::cli::org::board::run(command, &session).await,
+        Command::Sprint(ref command) => ytcli::cli::org::sprint::run(command, &session).await,
+        Command::Component(ref command) => ytcli::cli::org::component::run(command, &session).await,
+        Command::Link(ref command) => ytcli::cli::org::link::run(command, &session).await,
+        Command::Bulk(ref command) => ytcli::cli::work::bulk::run(command, &session).await,
+        Command::Portfolio(ref command) => {
+            ytcli::cli::plan::portfolio::run(command, &session).await
+        }
+        Command::Goal(ref command) => ytcli::cli::plan::goal::run(command, &session).await,
+        Command::Attachment(ref command) => {
+            ytcli::cli::work::attachment::run(command, &session).await
+        }
         Command::Wiki(ref command) => ytcli::cli::wiki::run(command, &session).await,
         Command::Cheatsheet(_) | Command::Completions { .. } => ExitCode::Success,
     };

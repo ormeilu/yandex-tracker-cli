@@ -3,13 +3,14 @@
 
 use clap::Subcommand;
 
-use crate::cli::{Session, entity};
+use crate::cli::Session;
+use crate::cli::plan::entity;
 use crate::exit::ExitCode;
 
 #[derive(Debug, Subcommand)]
 pub enum ProjectCommand {
     /// List projects.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PROJECT_LIST))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PROJECT_LIST))]
     List {
         /// Free-text search over names and descriptions.
         #[arg(long, short = 'Q')]
@@ -19,13 +20,13 @@ pub enum ProjectCommand {
         page: u32,
     },
     /// Show one project.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PROJECT_GET))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PROJECT_GET))]
     Get {
         /// Project id as returned by `project list`, not an issue key.
         id: String,
     },
     /// Put it inside a portfolio, or take it out of one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::PROJECT_PLACE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::PROJECT_PLACE))]
     Place {
         /// The project to move, by the id `project list` prints.
         id: String,
@@ -37,13 +38,13 @@ pub enum ProjectCommand {
         out: bool,
     },
     /// Create a project.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_CREATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_CREATE))]
     Create {
         #[command(flatten)]
         fields: entity::Fields,
     },
     /// Change the fields of one.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_UPDATE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_UPDATE))]
     Update {
         /// The id `project list` prints.
         id: String,
@@ -51,7 +52,7 @@ pub enum ProjectCommand {
         fields: entity::Fields,
     },
     /// Delete one. Needs --yes, and nothing puts it back.
-    #[command(long_about = crate::cli::help::md(crate::cli::help::ENTITY_DELETE))]
+    #[command(long_about = crate::cli::docs::help::md(crate::cli::docs::help::ENTITY_DELETE))]
     Delete {
         /// The id `project list` prints.
         id: String,

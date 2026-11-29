@@ -67,11 +67,18 @@ the way.
 ```
 src/
   main.rs        entry point: parse, resolve a profile, dispatch, exit code
-  cli/           one file per entity; the command tree
-  config/        layered profile resolution and per-OS paths
+  cli/           the command tree, a file per entity, grouped by area:
+                 work/ (issues), org/ (queues, boards, fields…), plan/
+                 (projects, portfolios, goals), wiki/, setup/ (auth), docs/
+                 (help text, cheatsheet); write.rs is the gate every write passes
+  config/        layered profile resolution, per-OS paths, editing the file
+  state/         what the tool keeps for itself: the queue cache, timers
   secrets.rs     keychain access
-  api/           HTTP client, typed errors, normalised models
-  render/        the output ladder — this is the product
+  api/           HTTP client and transport in mod.rs, one file per domain
+  render/        the output ladder — this is the product; body/ is text
+                 written by others (fencing, markdown, images)
+tests/           one binary per area (issue/, org/, wiki/, binary/, live/),
+                 the trycmd cases in docs/, the stub in harness/
 docs/            these pages, the ADRs, the TODO list, the cheatsheet
 ```
 
