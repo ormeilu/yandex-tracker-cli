@@ -87,7 +87,7 @@ pub fn block(markdown: &str) -> String {
     if !std::io::stderr().is_terminal() {
         return markdown.to_owned();
     }
-    crate::render::markdown::render(markdown, width())
+    crate::render::body::markdown::render(markdown, width())
 }
 
 /// Both blocks, for a first run.

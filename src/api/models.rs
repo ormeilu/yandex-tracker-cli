@@ -240,7 +240,7 @@ impl<T> Page<T> {
 ///
 /// `text` is the single most attacker-influenced string this tool handles: it is
 /// free-form, written by anyone with access to the issue, and read by whatever
-/// called us. It is never rewritten, only fenced (`render::untrusted`).
+/// called us. It is never rewritten, only fenced (`render::body::untrusted`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Comment {
     pub id: String,

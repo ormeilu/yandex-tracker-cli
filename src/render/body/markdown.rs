@@ -18,7 +18,7 @@ use termimad::MadSkin;
 use termimad::crossterm::style::Attribute;
 use termimad::minimad::Alignment;
 
-use crate::render::image::Inline;
+use crate::render::body::image::Inline;
 use crate::render::style::{Painter, Palette};
 
 /// The bar that marks every line of quoted text.
@@ -164,7 +164,7 @@ mod tests {
         let mut inline = Inline::default();
         inline.insert(
             "/ajax/v2/attachments/29?inline=true".to_owned(),
-            crate::render::image::Picture {
+            crate::render::body::image::Picture {
                 escape: "<PICTURE>\n".to_owned(),
                 caption: "screenshot.png".to_owned(),
             },

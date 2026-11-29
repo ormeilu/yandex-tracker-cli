@@ -27,7 +27,7 @@ pub fn md(source: &str) -> String {
     if !std::io::stdout().is_terminal() {
         return source.to_owned();
     }
-    crate::render::markdown::render(source, crate::cli::terminal_width().clamp(40, 92))
+    crate::render::body::markdown::render(source, crate::cli::terminal_width().clamp(40, 92))
 }
 
 /// Where to go when the help runs out.

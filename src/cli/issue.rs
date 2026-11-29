@@ -14,7 +14,8 @@ use crate::api::query::Filter;
 use crate::cli::write::{Gate, Intent, Me, check, is_me, mentions_me, parse_assignment};
 use crate::cli::{Session, emit, report};
 use crate::exit::ExitCode;
-use crate::render::{self, Format, image, machine, text};
+use crate::render::body::image;
+use crate::render::{self, Format, machine, text};
 
 #[derive(Debug, Subcommand)]
 pub enum IssueCommand {
@@ -1164,7 +1165,7 @@ async fn inline_images(
     let Some(description) = description else {
         return (inline, used);
     };
-    let references = crate::render::markdown::image_references(description);
+    let references = crate::render::body::markdown::image_references(description);
     if references.is_empty() {
         return (inline, used);
     }

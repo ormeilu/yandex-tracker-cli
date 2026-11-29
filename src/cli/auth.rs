@@ -15,7 +15,7 @@ use crate::cli::{Session, emit, guidance, report, wizard};
 use crate::config::{OrgKind, Profile, store};
 use crate::exit::ExitCode;
 use crate::oauth;
-use crate::render::style::{Painter, Palette};
+use crate::render::auth as view;
 use crate::secrets;
 
 #[derive(Debug, Subcommand)]
@@ -191,7 +191,7 @@ pub async fn run(command: &AuthCommand, session: &Session) -> ExitCode {
 async fn status(session: &Session, brief: bool, active_only: bool) -> ExitCode {
     let mut out = anstream::stdout();
     let mut err = anstream::stderr();
-    let paint = session.render.painter();
+    let ctx = &session.render;
 
     if session.config.profiles.is_empty() {
         let _ = writeln!(err, "no profiles configured yet.\n");
@@ -203,7 +203,7 @@ async fn status(session: &Session, brief: bool, active_only: bool) -> ExitCode {
         return ExitCode::Auth;
     }
 
-    report_sources(session, paint, &mut out);
+    let _ = write!(out, "{}", report_sources(session));
 
     let active = session
         .resolved
@@ -222,37 +222,33 @@ async fn status(session: &Session, brief: bool, active_only: bool) -> ExitCode {
             continue;
         }
 
-        let source = if is_active {
-            session
-                .resolved
-                .as_ref()
-                .map_or_else(String::new, |resolved| {
-                    format!(" (from {})", resolved.source)
-                })
-        } else {
-            String::new()
-        };
-        let marks = if is_active { "  [active]" } else { "" };
-
-        let _ = writeln!(
-            out,
-            "{} {}{}{}",
-            paint.paint("profile", Palette::label()),
-            paint.paint(name, Palette::key()),
-            paint.paint(&source, Palette::label()),
-            paint.paint(marks, Palette::ok()),
-        );
+        let from = session
+            .resolved
+            .as_ref()
+            .filter(|_| is_active)
+            .map(|resolved| resolved.source.to_string());
         let access = session
             .config
             .accounts
             .get(&profile.account)
             .and_then(|account| account.access);
-        describe_profile(profile, access, paint, &mut out);
+        let _ = write!(
+            out,
+            "{}",
+            view::profile(
+                name,
+                from.as_deref(),
+                profile,
+                access,
+                secrets::overridden(),
+                ctx
+            )
+        );
 
         let code = report_profile(
             profile,
             brief,
-            paint,
+            ctx,
             name,
             &mut queues_seen,
             &mut out,
@@ -270,30 +266,30 @@ async fn status(session: &Session, brief: bool, active_only: bool) -> ExitCode {
     }
 
     remember_queues(session, brief, active_only, active.as_deref(), &queues_seen);
-    warn_about_collisions(session, paint, &queues_seen);
+    warn_about_collisions(session, &queues_seen);
 
     // A shell that exports YTCLI_TOKEN on entering a directory — the oh-my-zsh
     // `dotenv` plugin does exactly this — makes every profile authenticate as
     // one person, and the rows then agree with each other for a reason that has
     // nothing to do with the configuration being read.
     if secrets::overridden() && session.config.profiles.len() > 1 {
-        let _ = writeln!(
+        let _ = write!(
             err,
-            "{} YTCLI_TOKEN is set, so every profile above was read through that one token, whatever account it names",
-            paint.paint("warning:", Palette::warn()),
+            "{}",
+            view::warning(
+                "YTCLI_TOKEN is set, so every profile above was read through that one token, whatever account it names",
+                ctx
+            )
         );
     }
 
     // The command someone runs to find out which profile is in play is the
     // command that should say how to change it.
     if session.config.profiles.len() > 1 {
-        let _ = writeln!(
+        let _ = write!(
             err,
             "{}",
-            paint.paint(
-                "change the default with: ytcli auth use <profile>",
-                Palette::label()
-            )
+            view::hint("change the default with: ytcli auth use <profile>", ctx)
         );
     }
 
@@ -303,47 +299,6 @@ async fn status(session: &Session, brief: bool, active_only: bool) -> ExitCode {
     active_failure
         .or_else(|| (!any_success).then_some(last_failure).flatten())
         .unwrap_or(ExitCode::Success)
-}
-
-/// The two lines under a profile heading: its note, then what it points at.
-fn describe_profile(
-    profile: &crate::config::Profile,
-    access: Option<crate::config::Access>,
-    paint: Painter,
-    out: &mut impl std::io::Write,
-) {
-    if let Some(description) = profile.description.as_deref() {
-        let _ = writeln!(
-            out,
-            "  {} {description}",
-            paint.paint("note:", Palette::label()),
-        );
-    }
-
-    let _ = writeln!(
-        out,
-        "  {} {}   {} {} ({:?})   {} {}   {} {}",
-        paint.paint("account:", Palette::label()),
-        profile.account,
-        paint.paint("org:", Palette::label()),
-        profile.org_id,
-        profile.org_kind,
-        paint.paint("queue:", Palette::label()),
-        profile.default_queue.as_deref().unwrap_or("-"),
-        paint.paint("access:", Palette::label()),
-        access_of(access, secrets::overridden()),
-    );
-}
-
-/// What the token may do, as recorded at sign-in.
-///
-/// `YTCLI_TOKEN` stands in for every account's stored token, so what was
-/// recorded for that token says nothing about the one actually in use.
-fn access_of(access: Option<crate::config::Access>, overridden: bool) -> &'static str {
-    match access {
-        Some(access) if !overridden => access.name(),
-        _ => "unknown",
-    }
 }
 
 /// Persist the queue map, so a later bare key can be judged without a request.
@@ -387,20 +342,12 @@ fn remember_queues(
 ///
 /// Variable **names** only. One of them holds a token, and a diagnostic that
 /// prints credentials is a diagnostic nobody can paste into a bug report.
-fn report_sources(session: &Session, paint: Painter, out: &mut impl std::io::Write) {
+fn report_sources(session: &Session) -> String {
     let from = match std::env::var("YTCLI_CONFIG") {
         Ok(path) if session.config_file == std::path::Path::new(&path) => "from YTCLI_CONFIG",
         _ if session.global.config.is_some() => "from --config",
         _ => "default location",
     };
-
-    let _ = writeln!(
-        out,
-        "{} {} ({})",
-        paint.paint("config:", Palette::label()),
-        session.config_file.display(),
-        paint.paint(from, Palette::label()),
-    );
 
     // Everything `YTCLI_`-prefixed: figment merges these over the file, so a
     // value in the config that does not match what the tool is doing is usually
@@ -411,14 +358,7 @@ fn report_sources(session: &Session, paint: Painter, out: &mut impl std::io::Wri
         .collect();
     overriding.sort();
 
-    if !overriding.is_empty() {
-        let _ = writeln!(
-            out,
-            "{} {}",
-            paint.paint("environment:", Palette::label()),
-            overriding.join(", "),
-        );
-    }
+    view::sources(&session.config_file, from, &overriding, &session.render)
 }
 
 /// Say which queue keys mean two different things.
@@ -432,7 +372,6 @@ fn report_sources(session: &Session, paint: Painter, out: &mut impl std::io::Wri
 /// Better heard here than discovered by commenting on the wrong issue.
 fn warn_about_collisions(
     session: &Session,
-    paint: Painter,
     queues_seen: &std::collections::BTreeMap<String, Vec<String>>,
 ) {
     let mut err = anstream::stderr();
@@ -445,7 +384,7 @@ fn warn_about_collisions(
             .map(|profile| profile.org_id.clone())
     };
 
-    let ambiguous: Vec<(&String, &Vec<String>)> = queues_seen
+    let ambiguous: Vec<(&str, &[String])> = queues_seen
         .iter()
         .filter(|(_, profiles)| {
             profiles.len() > 1
@@ -456,28 +395,20 @@ fn warn_about_collisions(
                     .len()
                     > 1
         })
+        .map(|(key, profiles)| (key.as_str(), profiles.as_slice()))
         .collect();
     if ambiguous.is_empty() {
         return;
     }
 
-    let _ = writeln!(err);
-    for (key, profiles) in ambiguous {
-        let _ = writeln!(
-            err,
-            "{} queue {key} is visible in {} — in different organisations, so a bare {key}-1 will be refused; write {}/{key}-1",
-            paint.paint("warning:", Palette::warn()),
-            profiles.join(" and "),
-            profiles.first().map_or("profile", String::as_str),
-        );
-    }
+    let _ = write!(err, "{}", view::collisions(&ambiguous, &session.render));
 }
 
 /// Everything that needs the network, for one profile.
 async fn report_profile(
     profile: &crate::config::Profile,
     brief: bool,
-    paint: Painter,
+    ctx: &crate::render::Context,
     profile_name: &str,
     queues_seen: &mut std::collections::BTreeMap<String, Vec<String>>,
     out: &mut impl std::io::Write,
@@ -486,12 +417,7 @@ async fn report_profile(
     let (token, origin) = match secrets::token_from(&profile.account) {
         Ok(pair) => pair,
         Err(error) => {
-            let _ = writeln!(
-                out,
-                "  {} {}",
-                paint.paint("token:", Palette::label()),
-                paint.paint("missing", Palette::bad())
-            );
+            let _ = write!(out, "{}", view::token(view::Token::Missing, ctx));
             let _ = writeln!(err, "  {error}");
             return ExitCode::Auth;
         }
@@ -512,38 +438,16 @@ async fn report_profile(
         }
     };
 
-    // Which token answered, when it is not the one this profile's account
-    // holds. Without this the reader has no way to tell that every profile is
-    // being read through one identity.
-    let via = match origin {
-        secrets::Origin::Environment => " (from YTCLI_TOKEN)",
-        // Named rather than left blank: "where did this credential come from"
-        // is the question, and an unlabelled answer is only obvious to whoever
-        // wrote the tool.
-        secrets::Origin::Keychain => " (from keychain)",
-    };
-
     match client.myself().await {
         Ok(user) => {
-            let _ = writeln!(
-                out,
-                "  {} {}{via}   {} {}{}",
-                paint.paint("token:", Palette::label()),
-                paint.paint("ok", Palette::ok()),
-                paint.paint("user:", Palette::label()),
-                user.login.as_deref().unwrap_or(&user.id),
-                user.display
-                    .as_deref()
-                    .map_or_else(String::new, |display| format!(" ({display})")),
-            );
+            let works = view::Token::Works {
+                origin,
+                user: &user,
+            };
+            let _ = write!(out, "{}", view::token(works, ctx));
         }
         Err(error) => {
-            let _ = writeln!(
-                out,
-                "  {} {}",
-                paint.paint("token:", Palette::label()),
-                paint.paint("rejected", Palette::bad())
-            );
+            let _ = write!(out, "{}", view::token(view::Token::Rejected, ctx));
             let _ = writeln!(err, "  {error}");
             if matches!(error, crate::api::error::ApiError::Unauthorized) {
                 let _ = writeln!(err, "\n{}", guidance::block(guidance::TOKEN));
@@ -556,7 +460,7 @@ async fn report_profile(
         return ExitCode::Success;
     }
 
-    reach(&client, paint, profile_name, queues_seen, out).await;
+    reach(&client, ctx, profile_name, queues_seen, out).await;
     ExitCode::Success
 }
 
@@ -566,7 +470,7 @@ async fn report_profile(
 /// still report its queues rather than losing the whole line.
 async fn reach(
     client: &Client,
-    paint: Painter,
+    ctx: &crate::render::Context,
     profile_name: &str,
     queues_seen: &mut std::collections::BTreeMap<String, Vec<String>>,
     out: &mut impl std::io::Write,
@@ -574,101 +478,34 @@ async fn reach(
     let queues = client.queues().await.ok();
     let projects = client.entities("project", None, 1, 5).await.ok();
     let goals = client.entities("goal", None, 1, 1).await.ok();
-    let mine = client
+    let open_issues = client
         .count("Assignee: me() AND Resolution: empty()")
         .await
         .ok();
-
-    let _ = writeln!(
-        out,
-        "  {} {}   {} {}   {} {}   {} {}",
-        paint.paint("queues:", Palette::label()),
-        queues
-            .as_ref()
-            .map_or_else(|| "-".to_owned(), |queues| queues.len().to_string()),
-        paint.paint("projects:", Palette::label()),
-        projects.as_ref().map_or_else(|| "-".to_owned(), count_of),
-        paint.paint("goals:", Palette::label()),
-        goals.as_ref().map_or_else(|| "-".to_owned(), count_of),
-        paint.paint("my open issues:", Palette::label()),
-        mine.map_or_else(|| "-".to_owned(), |count| count.to_string()),
-    );
-
-    if let Some(projects) = projects.filter(|page| !page.items.is_empty()) {
-        let names: Vec<String> = projects
-            .items
-            .iter()
-            .map(|project| {
-                project.short_id.map_or_else(
-                    || project.summary.clone(),
-                    |id| format!("{} ({id})", project.summary),
-                )
-            })
-            .collect();
-        let more = projects
-            .total
-            .unwrap_or(names.len() as u64)
-            .saturating_sub(names.len() as u64);
-        let suffix = if more > 0 {
-            format!(", +{more} more")
-        } else {
-            String::new()
-        };
-        let _ = writeln!(
-            out,
-            "  {} {}{suffix}",
-            paint.paint("projects:", Palette::label()),
-            names.join(", ")
-        );
-    }
-
-    if let Some(queues) = queues.filter(|queues| !queues.is_empty()) {
-        for queue in &queues {
-            queues_seen
-                .entry(queue.key.clone())
-                .or_default()
-                .push(profile_name.to_owned());
-        }
-
-        let keys: Vec<&str> = queues
-            .iter()
-            .take(8)
-            .map(|queue| queue.key.as_str())
-            .collect();
-        let more = queues.len().saturating_sub(keys.len());
-        let suffix = if more > 0 {
-            format!(", +{more} more")
-        } else {
-            String::new()
-        };
-        let _ = writeln!(
-            out,
-            "  {} {}{suffix}",
-            paint.paint("queues:", Palette::label()),
-            keys.join(", ")
-        );
-    }
-
     // One request, answering what people need before their first `wiki`
     // command: whether this token was granted the Wiki at all.
     let wiki = match client.wiki_reachable().await {
-        Ok(()) => paint.paint("ok", Palette::ok()),
-        Err(crate::api::error::ApiError::WikiForbidden) => paint.paint(
-            "no access — the token lacks wiki:read; sign in again with `ytcli auth login`",
-            Palette::warn(),
-        ),
-        Err(crate::api::error::ApiError::WikiNotEnabled) => paint.paint(
-            "not set up in this organisation — open https://wiki.yandex.ru once to start it",
-            Palette::warn(),
-        ),
-        Err(_) => "-".to_owned(),
+        Ok(()) => view::Wiki::Reachable,
+        Err(crate::api::error::ApiError::WikiForbidden) => view::Wiki::NoAccess,
+        Err(crate::api::error::ApiError::WikiNotEnabled) => view::Wiki::NotEnabled,
+        Err(_) => view::Wiki::Unknown,
     };
-    let _ = writeln!(out, "  {} {wiki}", paint.paint("wiki:", Palette::label()));
-}
 
-fn count_of<T>(page: &crate::api::models::Page<T>) -> String {
-    page.total
-        .map_or_else(|| page.items.len().to_string(), |total| total.to_string())
+    for queue in queues.iter().flatten() {
+        queues_seen
+            .entry(queue.key.clone())
+            .or_default()
+            .push(profile_name.to_owned());
+    }
+
+    let seen = view::Reach {
+        queues: queues.as_deref(),
+        projects: projects.as_ref(),
+        goals: goals.as_ref(),
+        open_issues,
+        wiki,
+    };
+    let _ = write!(out, "{}", view::reach(&seen, ctx));
 }
 
 /// Read the token, check it, store it, and write the config to use it.
@@ -934,26 +771,15 @@ async fn sign_in(read_only: bool, interactive: bool) -> Result<oauth::Grant, Exi
         .await
         .map_err(fail)?;
 
-    // Three steps someone new to this can follow without knowing what a device
-    // code is: the code on a line of its own, where it can be found and
-    // double-clicked, and the page as a link a terminal will actually open.
-    let paint = Painter::for_stream(std::io::IsTerminal::is_terminal(&std::io::stderr()));
-    let expires = code.expires_in.map_or_else(String::new, |seconds| {
-        format!("   (expires in {} min)", seconds.div_ceil(60))
-    });
-    let _ = writeln!(
+    let _ = write!(
         err,
-        "\n{}\n\n  1. Copy the code   {}\n  2. Open the page   {}{}\n  3. Paste the code there and allow access for ytcli\n\n  {}\n",
-        paint.paint("Sign in with Yandex", Palette::heading()),
-        paint.paint(&code.user_code, Palette::key()),
-        paint.link(&code.verification_url),
-        paint.paint(&expires, Palette::label()),
-        // The one way this flow is abused: someone else's code, sent with a
-        // plausible reason, grants them the token.
-        paint.paint(
-            "Only confirm a code you started here yourself.",
-            Palette::label()
-        ),
+        "{}",
+        view::sign_in(
+            &code.user_code,
+            &code.verification_url,
+            code.expires_in,
+            std::io::IsTerminal::is_terminal(&std::io::stderr()),
+        )
     );
 
     let early = if interactive {
@@ -1744,19 +1570,4 @@ fn list(session: &Session) -> ExitCode {
 
     emit(&out);
     ExitCode::Success
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Recorded access is shown only for the token it was recorded for.
-    #[test]
-    fn access_is_unknown_unless_recorded_for_the_token_in_use() {
-        use crate::config::Access;
-        assert_eq!(access_of(Some(Access::Read), false), "read");
-        assert_eq!(access_of(Some(Access::Write), false), "write");
-        assert_eq!(access_of(None, false), "unknown");
-        assert_eq!(access_of(Some(Access::Read), true), "unknown");
-    }
 }

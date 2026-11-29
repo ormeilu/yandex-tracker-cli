@@ -10,9 +10,10 @@ use std::fmt::Write as _;
 use crate::api::models::{
     Change, ChecklistItem, Comment, Issue, Link, Page, RemoteLink, User, Worklog,
 };
+use crate::render::Context;
+use crate::render::body::untrusted;
 use crate::render::style::Palette;
 use crate::render::table::{Column, render as table, tally};
-use crate::render::{Context, untrusted};
 
 fn who(user: Option<&User>) -> &str {
     user.and_then(|u| u.login.as_deref().or(u.display.as_deref()))
@@ -620,7 +621,7 @@ pub(crate) fn quoted_block(
             "{}",
             label(&format!("--- {source} (written by {})", author.who()))
         );
-        out.push_str(&crate::render::markdown::quoted(
+        out.push_str(&crate::render::body::markdown::quoted(
             body,
             ctx.width,
             paint,
@@ -899,7 +900,7 @@ mod tests {
             extra_fields: vec!["storyPoints".to_owned()],
             width: 80,
             images: false,
-            inline: crate::render::image::Inline::default(),
+            inline: crate::render::body::image::Inline::default(),
         }
     }
 

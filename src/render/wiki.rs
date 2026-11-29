@@ -80,7 +80,7 @@ pub fn comments(slug: &str, list: &CursorPage<WikiComment>, ctx: &Context) -> St
         crate::render::text::quoted_block(
             &mut out,
             &format!("wiki:{slug}/comment/{} by {author}", comment.id),
-            crate::render::untrusted::Author::Wiki,
+            crate::render::body::untrusted::Author::Wiki,
             &comment.body,
             0,
             ctx,
@@ -203,7 +203,7 @@ pub fn grid(grid: &WikiGrid, ctx: &Context) -> String {
         let _ = writeln!(table, "{}", cells.join("\t"));
     }
 
-    let (body, withheld) = crate::render::untrusted::head(&table, ctx.description_lines);
+    let (body, withheld) = crate::render::body::untrusted::head(&table, ctx.description_lines);
     let body = if ctx.is_human() {
         format!("```\n{}\n```", body.trim_end())
     } else {
@@ -212,7 +212,7 @@ pub fn grid(grid: &WikiGrid, ctx: &Context) -> String {
     crate::render::text::quoted_block(
         &mut out,
         &format!("wiki:grid/{}", grid.id),
-        crate::render::untrusted::Author::Wiki,
+        crate::render::body::untrusted::Author::Wiki,
         &body,
         withheld,
         ctx,
@@ -467,11 +467,11 @@ pub fn page(page: &WikiPage, ctx: &Context) -> String {
         } else {
             content
         };
-        let (body, withheld) = crate::render::untrusted::head(content, ctx.description_lines);
+        let (body, withheld) = crate::render::body::untrusted::head(content, ctx.description_lines);
         crate::render::text::quoted_block(
             &mut out,
             &format!("wiki:{}", page.slug),
-            crate::render::untrusted::Author::Wiki,
+            crate::render::body::untrusted::Author::Wiki,
             &body,
             withheld,
             ctx,
@@ -568,7 +568,7 @@ mod tests {
             extra_fields: Vec::new(),
             width: 80,
             images: false,
-            inline: crate::render::image::Inline::default(),
+            inline: crate::render::body::image::Inline::default(),
         }
     }
 

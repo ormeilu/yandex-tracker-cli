@@ -11,7 +11,8 @@ use clap::Subcommand;
 use crate::cli::write::{Gate, Intent, check};
 use crate::cli::{Session, emit, report};
 use crate::exit::ExitCode;
-use crate::render::{Format, entity as render, image, machine};
+use crate::render::body::image;
+use crate::render::{Format, entity as render, machine};
 
 #[derive(Debug, Subcommand)]
 pub enum AttachmentCommand {

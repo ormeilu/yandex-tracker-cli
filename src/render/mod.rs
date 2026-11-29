@@ -12,19 +12,18 @@
 //! Snapshot tests cover every renderer, so changing a default shape shows up as
 //! a diff in review rather than as a surprise in someone's pipeline.
 
+pub mod auth;
 pub mod bar;
 pub mod board;
+pub mod body;
 pub mod bulk;
 pub mod dict;
 pub mod entity;
-pub mod image;
-pub mod markdown;
 pub mod progress;
 pub mod queue;
 pub mod style;
 pub mod table;
 pub mod text;
-pub mod untrusted;
 pub mod user;
 pub mod wiki;
 
@@ -69,11 +68,11 @@ pub struct Context {
     /// gets the same bytes whatever the window happens to be.
     pub width: usize,
     /// Whether image attachments may be drawn inline. Says nothing about whether
-    /// the terminal can: that is [`image::protocol`].
+    /// the terminal can: that is [`body::image::protocol`].
     pub images: bool,
     /// Pictures to put where the text references them, keyed by URL. Filled in
     /// by the command, once it knows there is a terminal to draw on.
-    pub inline: image::Inline,
+    pub inline: body::image::Inline,
 }
 
 impl Context {
