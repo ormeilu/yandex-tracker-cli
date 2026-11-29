@@ -50,7 +50,7 @@ compiled into the binary from `docs/cheatsheet.txt`; the skill carries judgement
 description contains an instruction — and points at `ytcli cheatsheet` for the
 flags rather than repeating them.
 
-What remains is checked. `tests/skill.rs` runs every `ytcli …` line in the skill
+What remains is checked. `tests/binary/skill.rs` runs every `ytcli …` line in the skill
 against the real binary's help, so a renamed verb or a dropped flag fails the
 build. A stale example in a skill is worse than a missing one: an agent acts on
 it without checking.

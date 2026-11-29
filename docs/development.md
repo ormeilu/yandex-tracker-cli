@@ -104,7 +104,7 @@ remove lines.
 
 - Renderers — `insta` snapshots.
 - HTTP — `wiremock` against recorded fixtures.
-- The binary, its exit codes and help — `assert_cmd` in `tests/cli.rs`.
+- The binary, its exit codes and help — `assert_cmd` in `tests/binary/cli.rs`.
 - The documented examples — `trycmd` in `tests/docs/`, run against the same stub.
   Refresh them with `TRYCMD=overwrite cargo test --test docs`, then read the
   diff. A newly documented command must get a case there or be listed as
@@ -129,7 +129,7 @@ regenerates the Homebrew formula in `ormeilu/homebrew-tap`.
 Bump the version in `Cargo.toml`, `plugin/.claude-plugin/plugin.json` and
 `plugin/.codex-plugin/plugin.json`. `claude plugin update` compares only the
 manifest, so a stale one tells users their skill is current when it is not;
-`tests/plugin.rs` fails while they differ.
+`tests/binary/plugin.rs` fails while they differ.
 
 Every credential-dependent step is skipped when its secret is absent rather than
 failing the release: a fork can build the whole thing, and one optional channel

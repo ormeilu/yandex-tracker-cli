@@ -13,7 +13,7 @@ in these files. Only the structure is borrowed.
 
 ## Which of these have been confirmed against a real Tracker
 
-`every_fixture_still_has_the_shape_tracker_answers_with`, in `tests/live.rs`,
+`every_fixture_still_has_the_shape_tracker_answers_with`, in `tests/live/audit.rs`,
 asks the real API once per endpoint and fails on a key a fixture claims and
 Tracker no longer returns. Everything it can reach has been confirmed that way.
 
