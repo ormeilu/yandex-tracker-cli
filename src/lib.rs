@@ -4,6 +4,7 @@
 //! piece it needs is independently testable:
 //!
 //! * [`config`] — layered profile resolution (flag -> env -> `.tracker.toml` -> user config).
+//! * [`state`] — what the tool keeps for itself between runs: the queue cache and timers.
 //! * [`secrets`] — OS keychain access; tokens never live in config files.
 //! * [`oauth`] — signing in through a device code instead of pasting a token.
 //! * [`api`] — the HTTP layer against the Tracker REST API.
@@ -18,4 +19,5 @@ pub mod exit;
 pub mod oauth;
 pub mod render;
 pub mod secrets;
+pub mod state;
 pub mod update;

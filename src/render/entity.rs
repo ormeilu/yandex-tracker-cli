@@ -90,11 +90,12 @@ pub fn entity(entity: &Entity, ctx: &Context) -> String {
     }
 
     if let Some(description) = entity.description.as_deref().filter(|d| !d.is_empty()) {
-        let (body, withheld) = crate::render::untrusted::head(description, ctx.description_lines);
+        let (body, withheld) =
+            crate::render::body::untrusted::head(description, ctx.description_lines);
         crate::render::text::quoted_block(
             &mut out,
             &format!("{}/description", entity.id),
-            crate::render::untrusted::Author::Tracker,
+            crate::render::body::untrusted::Author::Tracker,
             &body,
             withheld,
             ctx,

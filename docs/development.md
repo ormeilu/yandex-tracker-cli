@@ -67,11 +67,18 @@ the way.
 ```
 src/
   main.rs        entry point: parse, resolve a profile, dispatch, exit code
-  cli/           one file per entity; the command tree
-  config/        layered profile resolution and per-OS paths
+  cli/           the command tree, a file per entity, grouped by area:
+                 work/ (issues), org/ (queues, boards, fields…), plan/
+                 (projects, portfolios, goals), wiki/, setup/ (auth), docs/
+                 (help text, cheatsheet); write.rs is the gate every write passes
+  config/        layered profile resolution, per-OS paths, editing the file
+  state/         what the tool keeps for itself: the queue cache, timers
   secrets.rs     keychain access
-  api/           HTTP client, typed errors, normalised models
-  render/        the output ladder — this is the product
+  api/           HTTP client and transport in mod.rs, one file per domain
+  render/        the output ladder — this is the product; body/ is text
+                 written by others (fencing, markdown, images)
+tests/           one binary per area (issue/, org/, wiki/, binary/, live/),
+                 the trycmd cases in docs/, the stub in harness/
 docs/            these pages, the ADRs, the TODO list, the cheatsheet
 ```
 
@@ -104,7 +111,7 @@ remove lines.
 
 - Renderers — `insta` snapshots.
 - HTTP — `wiremock` against recorded fixtures.
-- The binary, its exit codes and help — `assert_cmd` in `tests/cli.rs`.
+- The binary, its exit codes and help — `assert_cmd` in `tests/binary/cli.rs`.
 - The documented examples — `trycmd` in `tests/docs/`, run against the same stub.
   Refresh them with `TRYCMD=overwrite cargo test --test docs`, then read the
   diff. A newly documented command must get a case there or be listed as
@@ -129,7 +136,7 @@ regenerates the Homebrew formula in `ormeilu/homebrew-tap`.
 Bump the version in `Cargo.toml`, `plugin/.claude-plugin/plugin.json` and
 `plugin/.codex-plugin/plugin.json`. `claude plugin update` compares only the
 manifest, so a stale one tells users their skill is current when it is not;
-`tests/plugin.rs` fails while they differ.
+`tests/binary/plugin.rs` fails while they differ.
 
 Every credential-dependent step is skipped when its secret is absent rather than
 failing the release: a fork can build the whole thing, and one optional channel

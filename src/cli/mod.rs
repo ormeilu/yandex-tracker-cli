@@ -5,28 +5,12 @@
 //! change past that rule. That is what makes a permission allowlist like
 //! `ytcli issue get:*` meaningful for an agent host (`docs/adr/0001-security-model.md`).
 
-pub mod attachment;
-pub mod auth;
-pub mod board;
-pub mod bulk;
-pub mod cheatsheet;
-pub mod component;
-pub mod dict;
-pub mod entity;
-pub mod field;
-pub mod goal;
-pub mod guidance;
-pub mod help;
-pub mod issue;
-pub mod link;
-pub mod portfolio;
-pub mod project;
-pub mod queue;
-pub mod sprint;
-pub mod user;
+pub mod docs;
+pub mod org;
+pub mod plan;
+pub mod setup;
 pub mod wiki;
-pub mod wizard;
-pub mod worklog;
+pub mod work;
 pub mod write;
 
 use std::io::Write;
@@ -40,10 +24,10 @@ use crate::render::{Audience, Context, Format};
 
 /// Token-efficient Yandex Tracker CLI for humans and AI agents.
 #[derive(Debug, Parser)]
-#[command(name = "ytcli", version, about, long_about = help::md(help::ROOT))]
+#[command(name = "ytcli", version, about, long_about = docs::help::md(docs::help::ROOT))]
 // On the long help only, so `-h` stays the size it is: somebody who asked for
 // the short form asked for less, not for less of a different thing.
-#[command(after_long_help = help::LINKS)]
+#[command(after_long_help = docs::help::LINKS)]
 #[command(propagate_version = true)]
 // Help is rendered markdown, and clap's own wrapping counts escape codes as
 // characters — it would cut a table in half and break an example mid-flag.
@@ -108,63 +92,63 @@ pub struct GlobalArgs {
 pub enum Command {
     /// Accounts, organisations and who you currently are.
     #[command(subcommand)]
-    Auth(auth::AuthCommand),
+    Auth(setup::auth::AuthCommand),
     /// Issues: read, search and change.
     #[command(subcommand)]
-    Issue(issue::IssueCommand),
+    Issue(work::issue::IssueCommand),
     /// Queues and their fields.
     #[command(subcommand)]
-    Queue(queue::QueueCommand),
+    Queue(org::queue::QueueCommand),
     /// Boards and their sprints.
     #[command(subcommand)]
-    Board(board::BoardCommand),
+    Board(org::board::BoardCommand),
     /// Sprints, across every board.
     #[command(subcommand)]
-    Sprint(sprint::SprintCommand),
+    Sprint(org::sprint::SprintCommand),
     /// Time logged across issues.
     #[command(subcommand)]
-    Worklog(worklog::WorklogCommand),
+    Worklog(work::worklog::WorklogCommand),
     /// People in the organisation.
     #[command(subcommand)]
-    User(user::UserCommand),
+    User(org::user::UserCommand),
     /// The kinds of link two issues can have.
     #[command(subcommand)]
-    Link(link::LinkCommand),
+    Link(org::link::LinkCommand),
     /// Bulk changes Tracker is running, or has run.
     #[command(subcommand)]
-    Bulk(bulk::BulkCommand),
+    Bulk(work::bulk::BulkCommand),
     /// Components: the parts a queue splits its work by.
     #[command(subcommand)]
-    Component(component::ComponentCommand),
+    Component(org::component::ComponentCommand),
     /// The values issues can take: types, priorities, statuses, resolutions.
     #[command(subcommand)]
-    Dict(dict::DictCommand),
+    Dict(org::dict::DictCommand),
     /// Fields defined across the organisation.
     #[command(subcommand)]
-    Field(field::FieldCommand),
+    Field(org::field::FieldCommand),
     /// Issue and comment templates.
     #[command(subcommand)]
-    Template(field::TemplateCommand),
+    Template(org::field::TemplateCommand),
     /// Projects.
     #[command(subcommand)]
-    Project(project::ProjectCommand),
+    Project(plan::project::ProjectCommand),
     /// Portfolios: projects and portfolios grouped together.
     #[command(subcommand)]
-    Portfolio(portfolio::PortfolioCommand),
+    Portfolio(plan::portfolio::PortfolioCommand),
     /// Goals.
     #[command(subcommand)]
-    Goal(goal::GoalCommand),
+    Goal(plan::goal::GoalCommand),
     /// Issue attachments.
     #[command(subcommand)]
-    Attachment(attachment::AttachmentCommand),
+    Attachment(work::attachment::AttachmentCommand),
     /// Yandex Wiki pages, read through the same profile.
     #[command(subcommand)]
     Wiki(wiki::WikiCommand),
     /// Print a compact reference of the whole CLI, for agents.
-    #[command(long_about = help::md(help::CHEATSHEET))]
-    Cheatsheet(cheatsheet::CheatsheetArgs),
+    #[command(long_about = docs::help::md(docs::help::CHEATSHEET))]
+    Cheatsheet(docs::cheatsheet::CheatsheetArgs),
     /// Generate a shell completion script.
-    #[command(long_about = help::md(help::COMPLETIONS))]
+    #[command(long_about = docs::help::md(docs::help::COMPLETIONS))]
     Completions {
         /// Shell to generate for.
         #[arg(value_enum)]
@@ -323,7 +307,7 @@ impl Session {
             return Ok(None);
         }
 
-        let Some(queue) = crate::config::cache::queue_of(key) else {
+        let Some(queue) = crate::state::cache::queue_of(key) else {
             return Ok(None);
         };
         if self.config.profiles.len() < 2 {
@@ -381,8 +365,7 @@ impl Session {
 
     fn owners_of(&self, queue: &str) -> Vec<String> {
         let configured: Vec<String> = self.config.profiles.keys().cloned().collect();
-        crate::config::cache::Cache::load(&crate::config::cache::path_for(&self.config_file))
-            .profiles_for(queue, &configured)
+        crate::state::cache::Cache::open(&self.config_file).profiles_for(queue, &configured)
     }
 
     /// Ask every profile which queues it can see, and remember the answers.
@@ -397,8 +380,7 @@ impl Session {
             "→ asking each profile which queues it can see (once; remembered afterwards)"
         );
 
-        let path = crate::config::cache::path_for(&self.config_file);
-        let mut cache = crate::config::cache::Cache::load(&path);
+        let mut cache = crate::state::cache::Cache::open(&self.config_file);
 
         let names: Vec<String> = self.config.profiles.keys().cloned().collect();
         for name in names {
@@ -432,7 +414,7 @@ impl Session {
             cache.record(&name, &keys);
         }
 
-        cache.save(&path);
+        cache.save();
     }
 
     /// Say which profile and organisation this answer came from.
@@ -568,7 +550,7 @@ pub fn render_context(global: &GlobalArgs, resolved: Option<&Resolved>) -> Conte
         // The flag only ever turns images off. There is nothing to turn on: a
         // terminal that cannot draw is not persuaded by a configuration file.
         images: !global.no_images && display.is_none_or(|d| d.images),
-        inline: crate::render::image::Inline::default(),
+        inline: crate::render::body::image::Inline::default(),
         width: match audience {
             // Prose is wrapped to the window, within reason: a full-width
             // paragraph on an ultrawide monitor is unreadable, and a very narrow
