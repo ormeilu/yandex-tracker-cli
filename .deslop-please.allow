@@ -6,7 +6,6 @@ shallow-module ytcli::render
 wide-directory src/cli/
 wide-directory src/render/
 wide-directory tests/
-long-file src/api/mod.rs
 long-file src/cli/issue.rs
 long-file src/cli/wiki.rs
 long-file tests/live.rs
